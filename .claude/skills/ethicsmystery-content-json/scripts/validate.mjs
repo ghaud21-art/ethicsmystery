@@ -1,0 +1,169 @@
+// 윤리미스터리 시나리오 JSON 검사기
+// 사용: node .claude/skills/ethicsmystery-content-json/scripts/validate.mjs <파일.json> [...]
+// 저장소 루트에서 실행한다(미스터리룸은 src/mysteryroom/schema.js 검사기를 그대로 쓴다).
+import fs from 'fs'
+import path from 'path'
+
+const SUPPORTED = ['1.0', '1.1', '1.2', 'tanmun-1.0', 'room-2.0', 'missedscene-1.0', 'missedscene-2.0']
+
+function nestedArrays(x, p = '$', out = []) {
+  if (Array.isArray(x)) x.forEach((v, i) => { if (Array.isArray(v)) out.push(`${p}[${i}]`); nestedArrays(v, `${p}[${i}]`, out) })
+  else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) nestedArrays(v, `${p}.${k}`, out)
+  return out
+}
+const str = (v) => typeof v === 'string' && v.trim().length > 0
+
+function common(s, E, W) {
+  if (!str(s.scenarioId) || !/^[a-z0-9_]+$/.test(s.scenarioId)) E('scenarioId는 영문 소문자·숫자·_ 조합이어야 합니다')
+  if (!SUPPORTED.includes(s.schemaVersion)) E(`schemaVersion '${s.schemaVersion}'은 지원하지 않습니다 (${SUPPORTED.join(', ')})`)
+  if (!str(s.meta?.title)) E('meta.title이 필요합니다')
+  if (s.published !== false) W('published는 false로 두고 관리자가 확인 후 공개하는 것을 권장합니다')
+  // 미스터리룸은 저장할 때 firestoreCodec이 배열 안 배열을 감싸 주므로 검사하지 않는다
+  if (s.contentType !== 'mysteryroom') for (const p of nestedArrays(s)) E(`배열 안에 배열이 있습니다(Firestore 저장 불가): ${p}`)
+}
+
+function tanmun(s, E, W) {
+  if (s.contentType !== 'tanmun') E("contentType은 'tanmun'이어야 합니다")
+  for (const k of ['publicInfo', 'truth']) if (!str(s[k])) E(`${k}가 필요합니다`)
+  if (!Array.isArray(s.canonicalFacts) || s.canonicalFacts.length < 5) E('canonicalFacts가 5개 이상 필요합니다')
+  const V = ['네', '아니오', '그럴수도', '중요하지않음', '반려']
+  ;(s.fewShots ?? []).forEach((f, i) => { if (!str(f.question) || !V.includes(f.verdict)) E(`fewShots[${i}]: question과 verdict(${V.join('/')})가 필요합니다`) })
+  if (!Array.isArray(s.slots) || !s.slots.length) E('slots가 필요합니다')
+  ;(s.slots ?? []).forEach((x, i) => { if (!str(x.name) || !str(x.criteria)) E(`slots[${i}]: name, criteria가 필요합니다`) })
+  ;(s.clues ?? []).forEach((c, i) => { if (!str(c.title) || !str(c.content)) E(`clues[${i}]: title, content가 필요합니다`) })
+  if (!Array.isArray(s.reflectionPrompts) || !s.reflectionPrompts.length) E('reflectionPrompts가 필요합니다')
+  if (s.endings?.length) {
+    const opts = new Set((s.epilogue?.options ?? []).map((o) => o.id))
+    s.endings.forEach((e) => {
+      if (!str(e.id) || !str(e.title) || !str(e.text)) E(`endings ${e.id}: id, title, text가 필요합니다`)
+      if (e.when?.choice && !opts.has(e.when.choice)) E(`endings ${e.id}: when.choice '${e.when.choice}'가 epilogue.options에 없습니다`)
+    })
+    const ns = s.endings.findIndex((e) => e.when?.noSubmit)
+    if (ns > 0) W('noSubmit 결말은 endings 맨 앞에 두세요')
+  }
+  if (s.guestAllowed === undefined) W('guestAllowed가 없습니다 (aiOpenAccess면 true)')
+}
+
+function murder(s, E, W) {
+  if (s.contentType && s.contentType !== 'murder') E("contentType은 'murder'여야 합니다")
+  const chars = s.characters ?? []
+  const charIds = new Set(chars.map((c) => c.id))
+  const npcIds = new Set([...chars.filter((c) => c.npcCard).map((c) => c.id), ...(s.npcs ?? []).map((n) => n.id)])
+  const items = [...(s.clues?.phase1?.items ?? []), ...(s.clues?.phase2?.items ?? [])]
+  const clueIds = new Set(items.map((c) => c.id))
+  if (chars.filter((c) => c.isCulprit).length !== 1) E('isCulprit: true인 인물이 정확히 1명이어야 합니다')
+  if (!(s.meta?.supportedPlayerCounts ?? []).length) E('meta.supportedPlayerCounts가 필요합니다')
+  const mask = chars.some((c) => c.minPlayers != null)
+  if (mask) {
+    for (const n of s.meta.supportedPlayerCounts) {
+      const players = chars.filter((c) => (c.minPlayers ?? 0) <= n)
+      if (players.length !== n) E(`${n}인일 때 플레이어 배역이 ${players.length}명입니다 (minPlayers 확인)`)
+      chars.filter((c) => (c.minPlayers ?? 0) > n && !c.npcCard).forEach((c) => E(`${n}인에서 ${c.id}가 NPC가 되는데 npcCard가 없습니다`))
+    }
+    if (chars.find((c) => c.isCulprit)?.minPlayers > Math.min(...s.meta.supportedPlayerCounts)) E('범인은 모든 인원에서 플레이어 배역이어야 합니다(minPlayers)')
+  }
+  items.forEach((c) => {
+    if (c.owner && !charIds.has(c.owner) && !npcIds.has(c.owner)) E(`단서 ${c.id}: 없는 owner '${c.owner}'`)
+    ;(c.requiresClueIds ?? []).forEach((r) => !clueIds.has(r) && E(`단서 ${c.id}: requiresClueIds에 없는 단서 '${r}'`))
+    if (c.npcMode && !['investigation', 'keyEvidence'].includes(c.npcMode)) E(`단서 ${c.id}: npcMode는 investigation/keyEvidence`)
+  })
+  const npcs = [...chars.filter((c) => c.npcCard).map((c) => ({ id: c.id, ...c.npcCard })), ...(s.npcs ?? [])]
+  npcs.forEach((n) => {
+    if (n.investigationClueId && !clueIds.has(n.investigationClueId)) E(`NPC ${n.id}: 없는 조사 카드 '${n.investigationClueId}'`)
+    const levels = (n.keys ?? []).map((k) => k.level)
+    if (!levels.includes(1) || !levels.includes(2)) W(`NPC ${n.id}: 1차·2차 열쇠(level 1, 2)를 모두 두는 것을 권장합니다`)
+    ;(n.keys ?? []).forEach((k) => {
+      ;(k.clueIds ?? []).forEach((id) => !clueIds.has(id) && E(`NPC ${n.id} 열쇠: 없는 단서 '${id}'`))
+      ;(k.npcSecrets ?? []).forEach((x) => !npcIds.has(x.split(':')[0]) && E(`NPC ${n.id} 열쇠: 없는 NPC 비밀 '${x}'`))
+      if (!str(k.secret)) E(`NPC ${n.id} level ${k.level}: secret이 필요합니다`)
+    })
+  })
+  const steps = s.resolutionPhase?.steps ?? []
+  const acc = steps.find((x) => x.id === 'accusation')
+  if (!acc) E("resolutionPhase.steps에 id 'accusation'이 필요합니다")
+  const verdict = steps.find((x) => x.id === 'verdict')
+  const verdictIds = new Set((verdict?.options ?? []).map((o) => o.id))
+  if (verdict && !str(s.truth)) E('판결(verdict) 스텝이 있으면 진상 요약 truth가 필요합니다')
+  if (!verdict && !steps.find((x) => x.id === 'moral_choice')) W('moral_choice 또는 verdict 스텝이 없습니다')
+  const endings = s.endings ?? []
+  if (endings.some((e) => e.condition && !e.when)) E('endings에 옛 형식 condition 문자열이 있습니다. when 객체로 바꾸세요')
+  if (endings.filter((e) => e.when?.fallback).length !== 1) E('when.fallback: true 결말이 정확히 1개 있어야 합니다')
+  endings.forEach((e) => {
+    const w = e.when ?? {}
+    ;[...(w.cluesFound ?? []), ...(w.cluesNotFound ?? [])].forEach((id) => !clueIds.has(id) && E(`결말 ${e.id}: 없는 단서 '${id}'`))
+    ;(w.revealed ?? []).forEach((alt) => alt.split('|').forEach((a) => !clueIds.has(a) && !npcIds.has(a.split(':')[0]) && E(`결말 ${e.id}: revealed의 '${a}'가 없습니다`)))
+    if (w.accused && !charIds.has(w.accused) && !(acc?.options ?? []).some((o) => (o.id ?? o) === w.accused)) E(`결말 ${e.id}: accused '${w.accused}'가 없습니다`)
+    if (w.verdict && !verdictIds.has(w.verdict)) E(`결말 ${e.id}: verdict '${w.verdict}'가 판결안에 없습니다`)
+    if (!str(e.title) || !str(e.message)) E(`결말 ${e.id}: title, message가 필요합니다`)
+  })
+  chars.forEach((c) => {
+    if (c.secretRevealClueId && !clueIds.has(c.secretRevealClueId)) E(`인물 ${c.id}: secretRevealClueId '${c.secretRevealClueId}'가 없습니다`)
+    if ((c.secretLayers ?? []).length < 2) W(`인물 ${c.id}: 비밀 2층(secretLayers)을 권장합니다`)
+  })
+}
+
+function missed(s, E, W) {
+  if (s.contentType !== 'missedscene') E("contentType은 'missedscene'이어야 합니다")
+  if (s.schemaVersion === 'missedscene-1.0') {
+    if (!Array.isArray(s.scenes) || !s.scenes.length) E('scenes가 필요합니다')
+    return
+  }
+  if (s.mode !== 'investigation') E("missedscene-2.0은 mode: 'investigation'이 필요합니다")
+  const locs = s.locations ?? []
+  const clueIds = new Set([...(s.startClues ?? []).map((c) => c.id), ...locs.flatMap((l) => (l.clues ?? []).map((c) => c.id))])
+  const charIds = new Set((s.characters ?? []).map((c) => c.id))
+  const locIds = new Set(locs.map((l) => l.id))
+  locs.forEach((l) => {
+    if (l.character && !charIds.has(l.character)) E(`장소 ${l.id}: 없는 인물 '${l.character}'`)
+    ;(l.unlock?.anyClue ?? []).forEach((id) => !clueIds.has(id) && E(`장소 ${l.id} unlock: 없는 단서 '${id}'`))
+    if (l.unlock?.anyClueFrom && !locIds.has(l.unlock.anyClueFrom)) E(`장소 ${l.id} unlock: 없는 장소 '${l.unlock.anyClueFrom}'`)
+    ;(l.unlock?.visited ?? []).forEach((id) => !locIds.has(id) && E(`장소 ${l.id} unlock: 없는 장소 '${id}'`))
+    ;(l.clues ?? []).forEach((c) => {
+      if (!['easy', 'normal', 'hard', 'fake'].includes(c.difficulty)) E(`단서 ${c.id}: difficulty는 easy/normal/hard/fake`)
+      if (c.kind === 'image' && !str(c.image)) E(`단서 ${c.id}: image 파일 이름이 필요합니다`)
+    })
+  })
+  const placed = locs.flatMap((l) => l.clues ?? []).filter((c) => c.hotspot?.at?.length).length
+  if (placed) W(`단서 ${placed}개에 hotspot.at(위치)이 들어 있습니다 — 다시 올리면 관리자가 '단서 위치 지정'에서 찍은 위치를 덮어씁니다`)
+  ;(s.characters ?? []).forEach((c) => {
+    ;(c.flip?.anyOf ?? []).forEach((g, i) => {
+      if (Array.isArray(g)) E(`인물 ${c.id} flip.anyOf[${i}]: {clues:[...]} 객체로 써야 합니다`)
+      ;(g.clues ?? []).forEach((id) => !clueIds.has(id) && E(`인물 ${c.id} flip: 없는 단서 '${id}'`))
+    })
+  })
+  ;(s.links ?? []).forEach((l) => l.clues.forEach((id) => !clueIds.has(id) && E(`잇기 ${l.id}: 없는 단서 '${id}'`)))
+  ;(s.timeline?.cards ?? []).forEach((t) => [...(t.revealBy ?? []), ...(t.altBy ?? [])].forEach((id) => !clueIds.has(id) && !charIds.has(id) && E(`시간표 ${t.id}: 없는 단서/인물 '${id}'`)))
+  const need = ['convenient', 'machine', 'half', 'anonymous', 'whole']
+  const have = new Set((s.endings ?? []).map((e) => e.id))
+  need.forEach((id) => !have.has(id) && E(`결말 id '${id}'가 필요합니다`))
+  const q = Object.fromEntries((s.report?.questions ?? []).map((x) => [x.id, x]))
+  ;['who', 'when', 'why'].forEach((k) => { if (!q[k]) E(`report.questions에 '${k}'가 필요합니다`); else if (!q[k].options?.some((o) => o.id === q[k].answer)) E(`report ${k}: answer가 options에 없습니다`) })
+  if (q.who && !q.who.options?.some((o) => o.id === q.who.machineOption)) W('report who: machineOption(비인간 선택지)이 options에 없습니다')
+  const dids = (s.decisions ?? []).map((d) => d.id)
+  ;['d3', 'd4', 'd5'].forEach((id) => !dids.includes(id) && W(`결정 ${id}가 없습니다 (결말 판정에 쓰임)`))
+}
+
+async function room(s, E) {
+  const schema = path.resolve('src/mysteryroom/schema.js')
+  if (!fs.existsSync(schema)) return E('저장소 루트에서 실행하세요 (src/mysteryroom/schema.js가 필요)')
+  const { validateRoom } = await import(schema)
+  validateRoom(s).forEach(E)
+}
+
+let failed = 0
+for (const f of process.argv.slice(2)) {
+  const errors = [], warns = []
+  const E = (m) => errors.push(m), W = (m) => warns.push(m)
+  let s
+  try { s = JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) { console.log(`✗ ${f}\n  JSON 파싱 실패: ${e.message}`); failed++; continue }
+  common(s, E, W)
+  if (s.contentType === 'tanmun' || s.schemaVersion === 'tanmun-1.0') tanmun(s, E, W)
+  else if (s.contentType === 'mysteryroom' || String(s.schemaVersion).startsWith('room-')) await room(s, E)
+  else if (s.contentType === 'missedscene' || String(s.schemaVersion).startsWith('missedscene')) missed(s, E, W)
+  else murder(s, E, W)
+  console.log(`${errors.length ? '✗' : '✓'} ${f} (${s.contentType ?? 'murder'} / ${s.schemaVersion})`)
+  errors.forEach((m) => console.log('  오류: ' + m))
+  warns.forEach((m) => console.log('  참고: ' + m))
+  if (errors.length) failed++
+}
+process.exit(failed ? 1 : 0)
