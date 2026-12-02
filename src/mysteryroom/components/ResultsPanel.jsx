@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { getAiFeedback } from '../../firebase/functionsApi'
 import { exportElementAsImage } from '../../utils/html2canvasExport'
 import AiFeedbackView from '../../components/AiFeedbackView.jsx'
+import PrivacyNotice from '../../components/PrivacyNotice.jsx'
 
 const len = (s) => String(s ?? '').trim().length
 
@@ -212,6 +213,7 @@ export default function ResultsPanel({ scene, grade }) {
             <input placeholder="학교 코드" value={school.code} onChange={(e) => setSchool({ ...school, code: e.target.value })} />
             <input placeholder="이름" value={school.name} onChange={(e) => setSchool({ ...school, name: e.target.value })} />
             <input placeholder="학번" value={school.id} onChange={(e) => setSchool({ ...school, id: e.target.value })} />
+            <PrivacyNotice />
             <button style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={handleVerify}>인증하기</button>
           </div>
         ) : (

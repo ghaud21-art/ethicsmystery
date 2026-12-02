@@ -7,6 +7,7 @@ import { useRoom } from '../context/RoomContext.jsx'
 import { getSoloRun, newSoloRun, saveSoloRun } from '../utils/soloRun.js'
 import { getStudentIdentity } from '../utils/studentIdentity.js'
 import { getActiveRoom } from '../utils/activeRoom.js'
+import PrivacyNotice from '../components/PrivacyNotice.jsx'
 
 const TAG_TONES = ['pill-blue', 'pill-rose', 'pill-violet', 'pill-slate']
 
@@ -295,9 +296,7 @@ function DetailInner({ scenario }) {
                   인증하기
                 </button>
               </div>
-              <p className="dim" style={{ fontSize: 11, margin: 0 }}>
-                이름/학번은 나중에 "예전 결과 다시 보기"에서 본인 확인용으로 사용돼요.
-              </p>
+              <PrivacyNotice />
             </div>
           ) : (
             <button

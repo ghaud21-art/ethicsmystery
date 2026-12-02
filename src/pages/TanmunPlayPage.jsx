@@ -8,6 +8,7 @@ import { loadScenario } from '../engine/scenarioLoader.js'
 import { judgeTanmunQuestion, gradeTanmunDeduction, getAiFeedback } from '../firebase/functionsApi.js'
 import { saveReflectionLog } from '../firebase/reflectionApi.js'
 import { exportElementAsImage } from '../utils/html2canvasExport.js'
+import PrivacyNotice from '../components/PrivacyNotice.jsx'
 import {
   newTanmunRun, saveTanmunRun, getTanmunRun, clearTanmunRun,
   getClueInterval, EMERGENCY_CLUE_COST, WRONG_ATTEMPT_PENALTY, MAX_DEDUCTION_ATTEMPTS,
@@ -54,6 +55,7 @@ function SchoolAuthGate() {
           {busy ? '인증 중...' : '인증하기'}
         </button>
       </div>
+      <PrivacyNotice />
       {error && <p style={{ color: 'var(--blood-light)', fontSize: 12, margin: 0 }}>{error}</p>}
       <p className="dim" style={{ fontSize: 11, margin: 0 }}>
         학교 코드가 없거나 게임 사용 문의가 필요하신가요?{' '}
