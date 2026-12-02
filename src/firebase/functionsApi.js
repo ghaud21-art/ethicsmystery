@@ -39,3 +39,10 @@ export async function gradeTanmunDeduction(scenarioId, deduction) {
   const result = await gradeTanmunDeductionCallable({ scenarioId, deduction })
   return result.data // { slotHits: bool[], bonusHit: bool }
 }
+
+// TRPG 개인 에필로그 — 엔딩 화면에서 자동으로 한 번 부른다. 입력은 저장하지 않고 문단만 돌려준다.
+const generateTrpgEpilogueCallable = httpsCallable(functions, 'generateTrpgEpilogue', { timeout: 60000 })
+export async function generateTrpgEpilogue(payload) {
+  const result = await generateTrpgEpilogueCallable(payload)
+  return result.data // { paragraph }
+}

@@ -13,6 +13,7 @@ import { listAllReflectionLogs, deleteReflectionLog, deleteReflectionLogs } from
 import { listMysteryResults, deleteMysteryResult, deleteMysteryResults } from '../mysteryroom/resultsApi.js'
 import { CONTENT_TYPES, contentTypeOf, TypeTabs, usePaged, Pager } from '../components/AdminListTools.jsx'
 import MysteryLiveBoard from '../mysteryroom/admin/MysteryLiveBoard.jsx'
+import TrpgLiveBoard from '../trpg/TrpgLiveBoard.jsx'
 import { fileToBase64, resizeImageToDataUrl } from '../utils/fileHelpers.js'
 
 function formatDate(ms) {
@@ -63,6 +64,45 @@ function MysteryResultCard({ r, open, onToggle, onDelete, busy }) {
   )
 }
 
+// TRPG 결과 한 건 (mysteryRoomResults, kind 'trpg')
+function TrpgResultCard({ r, open, onToggle, onDelete, busy }) {
+  const who = r.studentId ? `${r.studentId} ${r.studentName}` : r.nickname
+  return (
+    <div className="card col">
+      <div className="row" style={{ justifyContent: 'space-between', cursor: 'pointer' }} onClick={onToggle}>
+        <div>
+          <strong>{who}</strong>
+          <span className="dim" style={{ fontSize: 12, marginLeft: 8 }}>{r.roomTitle} · 방 {r.roomCode} · {r.playerCount}인 · {formatDate(r.createdAt)}</span>
+        </div>
+        <span className="pill pill-outline">{(r.roles ?? []).join(', ')} · {r.endingName}</span>
+      </div>
+      {open && (
+        <div className="col">
+          <hr className="divider" style={{ margin: '4px 0 10px' }} />
+          <div className="row"><span className="pill pill-outline">{r.confessed ? '옥상에서 고백함' : '고백하지 않음'}</span></div>
+          {(r.reflection ?? []).map((q, i) => (
+            <div key={i}>
+              <p className="dim" style={{ fontSize: 12, margin: '0 0 3px' }}>{q.question}</p>
+              <p style={{ fontSize: 13, lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{q.answer || '(무응답)'}</p>
+            </div>
+          ))}
+          {r.futureLine && <p style={{ fontSize: 13, margin: 0 }}><strong>1년 뒤의 나에게</strong> {r.futureLine}</p>}
+          {r.sharedInputs ? (
+            <div className="col" style={{ gap: 3 }}>
+              <p className="dim" style={{ fontSize: 12, margin: 0 }}>학생이 '선생님께 보여 준다'를 고른 글</p>
+              {r.sharedInputs.bookTitle && <p style={{ fontSize: 13, margin: 0 }}><strong>내 책 제목</strong> {r.sharedInputs.bookTitle}</p>}
+              {r.sharedInputs.leave && <p style={{ fontSize: 13, margin: 0 }}><strong>두고 갈 것</strong> {r.sharedInputs.leave}</p>}
+              {r.sharedInputs.take && <p style={{ fontSize: 13, margin: 0 }}><strong>가지고 갈 것</strong> {r.sharedInputs.take}</p>}
+              {r.sharedInputs.epilogue && <p style={{ fontSize: 13, margin: 0, lineHeight: 1.7 }}><strong>에필로그</strong> {r.sharedInputs.epilogue}</p>}
+            </div>
+          ) : <p className="dim" style={{ fontSize: 12, margin: 0 }}>옥상에서 쓴 글은 학생이 공개하지 않았습니다.</p>}
+          <button onClick={onDelete} disabled={busy} style={{ alignSelf: 'flex-start', marginTop: 6 }}>이 기록 삭제</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function StudentLogsSection({ scenarios }) {
   const [logs, setLogs] = useState(null)
   const [mrResults, setMrResults] = useState(null)
@@ -86,20 +126,23 @@ function StudentLogsSection({ scenarios }) {
   }, [])
 
   const q = query.trim().toLowerCase()
-  const inTab = tab === 'mysteryroom' ? mrResults : logs?.filter((l) => typeOfLog(l) === tab)
+  const isMr = tab === 'mysteryroom' || tab === 'trpg'
+  const mrOf = (k) => mrResults?.filter((r) => (r.kind === 'trpg' ? 'trpg' : 'mysteryroom') === k)
+  const inTab = isMr ? mrOf(tab) : logs?.filter((l) => typeOfLog(l) === tab)
   const filtered = !inTab
     ? null
     : !q
       ? inTab
       : inTab.filter((r) =>
-          (tab === 'mysteryroom' ? [r.studentId, r.studentName, r.nickname, r.roomTitle, r.roomCode] : [r.studentId, r.studentName, titleOf(r.scenarioId)]).some((v) =>
+          (isMr ? [r.studentId, r.studentName, r.nickname, r.roomTitle, r.roomCode] : [r.studentId, r.studentName, titleOf(r.scenarioId)]).some((v) =>
             String(v ?? '').toLowerCase().includes(q),
           ),
         )
   const counts = {
     murder: logs?.filter((l) => typeOfLog(l) === 'murder').length ?? 0,
     tanmun: logs?.filter((l) => typeOfLog(l) === 'tanmun').length ?? 0,
-    mysteryroom: mrResults?.length ?? 0,
+    mysteryroom: mrOf('mysteryroom')?.length ?? 0,
+    trpg: mrOf('trpg')?.length ?? 0,
     missedscene: logs?.filter((l) => typeOfLog(l) === 'missedscene').length ?? 0,
   }
   const paged = usePaged(filtered, 15, `${tab}|${q}`)
@@ -107,7 +150,7 @@ function StudentLogsSection({ scenarios }) {
 
   const removeLocal = (ids) => {
     const set = new Set(ids)
-    if (tab === 'mysteryroom') setMrResults((prev) => prev.filter((r) => !set.has(r.id)))
+    if (isMr) setMrResults((prev) => prev.filter((r) => !set.has(r.id)))
     else setLogs((prev) => prev.filter((l) => !set.has(l.id)))
   }
 
@@ -116,7 +159,7 @@ function StudentLogsSection({ scenarios }) {
     setBusy(true)
     setError(null)
     try {
-      await (tab === 'mysteryroom' ? deleteMysteryResult(id) : deleteReflectionLog(id))
+      await (isMr ? deleteMysteryResult(id) : deleteReflectionLog(id))
       removeLocal([id])
     } catch (e) {
       setError(e.message)
@@ -134,7 +177,7 @@ function StudentLogsSection({ scenarios }) {
     setBusy(true)
     setError(null)
     try {
-      await (tab === 'mysteryroom' ? deleteMysteryResults(ids) : deleteReflectionLogs(ids))
+      await (isMr ? deleteMysteryResults(ids) : deleteReflectionLogs(ids))
       removeLocal(ids)
     } catch (e) {
       setError(e.message)
@@ -150,7 +193,7 @@ function StudentLogsSection({ scenarios }) {
       {error && <p style={{ color: 'var(--blood-light)', fontSize: 12 }}>{error}</p>}
       <div className="row">
         <input
-          placeholder={tab === 'mysteryroom' ? '이름, 학번, 닉네임, 룸 제목, 방 코드로 검색' : '이름, 학번, 시나리오 제목으로 검색'}
+          placeholder={isMr ? '이름, 학번, 닉네임, 룸 제목, 방 코드로 검색' : '이름, 학번, 시나리오 제목으로 검색'}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           style={{ flex: 1, minWidth: 200 }}
@@ -169,9 +212,13 @@ function StudentLogsSection({ scenarios }) {
       ) : (
         <div className="col">
           <p className="dim" style={{ fontSize: 11, margin: '0 0 4px' }}>
-            {filtered.length}건{q ? ` (전체 ${inTab.length}건 중 검색됨)` : ''} · {tab === 'mysteryroom' ? '최근 제출순' : '학번순'}
+            {filtered.length}건{q ? ` (전체 ${inTab.length}건 중 검색됨)` : ''} · {isMr ? '최근 제출순' : '학번순'}
           </p>
-          {tab === 'mysteryroom'
+          {tab === 'trpg'
+            ? paged.items.map((r) => (
+                <TrpgResultCard key={r.id} r={r} busy={busy} open={openId === r.id} onToggle={() => setOpenId(openId === r.id ? null : r.id)} onDelete={() => handleDelete(r.id)} />
+              ))
+            : tab === 'mysteryroom'
             ? paged.items.map((r) => (
                 <MysteryResultCard key={r.id} r={r} busy={busy} open={openId === r.id} onToggle={() => setOpenId(openId === r.id ? null : r.id)} onDelete={() => handleDelete(r.id)} />
               ))
@@ -517,6 +564,19 @@ function ScenarioListSection({ scenarios, onChanged }) {
     }
   }
 
+  const handleToggleGuest = async (s) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await updateScenarioFields(s.scenarioId, { guestAllowed: s.guestAllowed === false })
+      onChanged()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleToggleAi = async (s) => {
     setBusy(true)
     setError(null)
@@ -584,6 +644,16 @@ function ScenarioListSection({ scenarios, onChanged }) {
               <button onClick={() => handleToggleAi(s)} disabled={busy}>
                 AI 피드백 {s.aiEnabled === false ? '꺼짐 → 켜기' : '켜짐 → 끄기'}
               </button>
+            )}
+            {tab === 'trpg' && (
+              <>
+                <button onClick={() => handleToggleAi(s)} disabled={busy} title="엔딩에서 학생의 글과 선택에 맞춘 개인 에필로그를 Gemini로 자동 생성합니다. 끄면 대본 에필로그가 나옵니다.">
+                  AI 개인 에필로그 {s.aiEnabled === false ? '꺼짐 → 켜기' : '켜짐 → 끄기'}
+                </button>
+                <button onClick={() => handleToggleGuest(s)} disabled={busy} title="끄면 학교 코드로 로그인한 학생만 플레이할 수 있습니다.">
+                  게스트 {s.guestAllowed === false ? '막힘 → 열기' : '허용 → 막기'}
+                </button>
+              </>
             )}
             <button onClick={() => handleToggleHidden(s)} disabled={busy} title="메인 화면 목록에서만 숨깁니다. 다른 콘텐츠가 이 시나리오를 불러 쓰는 데는 영향이 없습니다.">
               {s.hidden ? '목록에서 숨김 → 보이기' : '메인 목록에서 숨기기'}
@@ -662,6 +732,8 @@ export default function AdminPage() {
           {!scenarios ? <div className="dim">불러오는 중...</div> : <ScenarioListSection scenarios={scenarios} onChanged={refreshScenarios} />}
 
           <MysteryLiveBoard />
+
+          <TrpgLiveBoard />
 
           <StudentLogsSection scenarios={scenarios} />
         </div>

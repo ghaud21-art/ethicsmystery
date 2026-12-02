@@ -23,7 +23,7 @@ export default function MysteryLiveBoard() {
   }, [])
 
   const list = Object.entries(rooms ?? {})
-    .filter(([, r]) => r?.meta && now - (r.meta.createdAt ?? 0) < RECENT_MS)
+    .filter(([, r]) => r?.meta && r.meta.kind !== 'trpg' && now - (r.meta.createdAt ?? 0) < RECENT_MS)
     .sort((a, b) => (b[1].meta.createdAt ?? 0) - (a[1].meta.createdAt ?? 0))
 
   // 룸 정의(제목, 장면)는 처음 보일 때 한 번만 불러온다.

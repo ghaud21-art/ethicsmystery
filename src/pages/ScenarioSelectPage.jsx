@@ -14,10 +14,11 @@ function ScenarioCard({ s, index }) {
   const isTanmun = s.contentType === 'tanmun'
   const isMystery = s.contentType === 'mysteryroom'
   const isMissedScene = s.contentType === 'missedscene'
+  const isTrpg = s.contentType === 'trpg'
   const counts = s.supportedPlayerCounts ?? []
   return (
     <Link
-      to={isTanmun ? `/tanmun/${s.scenarioId}` : isMystery ? `/mystery/${s.scenarioId}${isLocalMode() ? '?local=1' : ''}` : isMissedScene ? `/missedscene/${s.scenarioId}` : `/scenario/${s.scenarioId}`}
+      to={isTrpg ? `/trpg/${s.scenarioId}` : isTanmun ? `/tanmun/${s.scenarioId}` : isMystery ? `/mystery/${s.scenarioId}${isLocalMode() ? '?local=1' : ''}` : isMissedScene ? `/missedscene/${s.scenarioId}` : `/scenario/${s.scenarioId}`}
       style={{ textDecoration: 'none', color: 'inherit' }}
     >
       <div className="card" style={{ padding: 0, overflow: 'hidden', cursor: 'pointer' }}>
@@ -54,7 +55,7 @@ function ScenarioCard({ s, index }) {
             </span>
             <span className="stat-chip">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /></svg>
-              {isTanmun || isMissedScene ? '1인' : isMystery ? `${Math.min(...counts)}~${Math.max(...counts)}인` : `${s.supportedPlayerCounts?.join('~')}인`}
+              {isTanmun || isMissedScene ? '1인' : isMystery || isTrpg ? `${Math.min(...counts)}~${Math.max(...counts)}인` : `${s.supportedPlayerCounts?.join('~')}인`}
             </span>
           </div>
           <div className="row" style={{ marginTop: 4 }}>
@@ -83,7 +84,7 @@ export default function ScenarioSelectPage() {
     ;(isLocalMode() ? loadLocalRegistry() : loadRegistry()).then(setScenarios).catch(setError)
   }, [])
 
-  const visible = scenarios?.filter((s) => !s.hidden && (tab === 'murder' ? !['tanmun', 'mysteryroom', 'missedscene'].includes(s.contentType) : s.contentType === tab))
+  const visible = scenarios?.filter((s) => !s.hidden && (tab === 'murder' ? !['tanmun', 'mysteryroom', 'missedscene', 'trpg'].includes(s.contentType) : s.contentType === tab))
 
   return (
     <div className="page-wide">
@@ -113,12 +114,15 @@ export default function ScenarioSelectPage() {
         <button className={`tab-button ${tab === 'missedscene' ? 'active' : ''}`} onClick={() => setTab('missedscene')}>
           놓친 장면
         </button>
+        <button className={`tab-button ${tab === 'trpg' ? 'active' : ''}`} onClick={() => setTab('trpg')}>
+          TRPG
+        </button>
       </div>
 
       <div className="row" style={{ marginBottom: 18 }}>
         <div style={{ width: 4, height: 20, background: 'var(--gold)', borderRadius: 2 }} />
         <h2 style={{ fontFamily: 'var(--font-head)', fontWeight: 800, fontSize: 20, margin: 0 }}>
-          {{ murder: '머더미스터리', tanmun: '탐문 수사', mysteryroom: '미스터리 룸', missedscene: '놓친 장면' }[tab]}
+          {{ murder: '머더미스터리', tanmun: '탐문 수사', mysteryroom: '미스터리 룸', missedscene: '놓친 장면', trpg: 'TRPG' }[tab]}
         </h2>
       </div>
 
@@ -154,6 +158,13 @@ export default function ScenarioSelectPage() {
         </p>
       )}
 
+      {tab === 'trpg' && (
+        <p className="dim" style={{ fontSize: 13, lineHeight: 1.7, marginBottom: 16 }}>
+          TRPG(탁상 역할극)는 모둠원이 각자 캐릭터를 맡아 대본을 함께 읽고, 결정과 주사위로 이야기를 만들어 가는 게임입니다.
+          비밀은 내 화면에만 열리고, 말할지 말지는 언제나 스스로 고릅니다. 마지막에는 나만의 에필로그가 만들어집니다.
+        </p>
+      )}
+
       {error && <div className="card">시나리오 목록을 불러오지 못했습니다.</div>}
       {!scenarios && !error && <div className="dim">불러오는 중...</div>}
       {visible && visible.length === 0 && (
@@ -165,6 +176,8 @@ export default function ScenarioSelectPage() {
                 ? '미스터리 룸을 준비 중이에요. 곧 만나볼 수 있습니다.'
                 : tab === 'missedscene'
                   ? '놓친 장면 에피소드를 준비 중이에요. 곧 만나볼 수 있습니다.'
+                  : tab === 'trpg'
+                    ? 'TRPG 시나리오를 준비 중이에요. 곧 만나볼 수 있습니다.'
                   : '아직 등록된 시나리오가 없어요.'}
           </p>
         </div>

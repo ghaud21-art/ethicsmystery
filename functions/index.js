@@ -166,3 +166,37 @@ exports.parseScenarioDoc = onCall({ timeoutSeconds: 180, memory: '512MiB' }, asy
     throw new HttpsError('internal', `문서 분석에 실패했습니다: ${e.message}`)
   }
 })
+
+// ───────── TRPG 개인 에필로그 ─────────
+// 엔딩 화면에서 학생 기기가 자동으로 한 번 부른다. 시나리오의 aiEnabled로 관리자가 켜고 끄고,
+// guestAllowed면 익명 로그인 학생도 쓸 수 있다. 입력은 Gemini에 보내 문단을 만들 뿐 저장하지 않는다.
+const { buildEpiloguePrompt, normalizeEpilogue } = require('./trpg')
+
+exports.generateTrpgEpilogue = onCall(async (req) => {
+  const data = req.data ?? {}
+  const { scenarioId, characterId } = data
+  if (!scenarioId || !characterId) throw new HttpsError('invalid-argument', 'scenarioId와 characterId가 필요합니다')
+  const snap = await admin.firestore().doc(`scenarios/${scenarioId}`).get()
+  if (!snap.exists) throw new HttpsError('not-found', '시나리오를 찾을 수 없습니다')
+  const scenario = snap.data()
+  if (scenario.contentType !== 'trpg') throw new HttpsError('invalid-argument', 'TRPG 시나리오가 아닙니다')
+  if (scenario.aiEnabled === false) throw new HttpsError('failed-precondition', '관리자가 AI 에필로그를 꺼 두었습니다')
+  requireTanmunAccess(req, scenario)
+  const character = (scenario.characters ?? []).find((c) => c.id === characterId)
+  if (!character) throw new HttpsError('invalid-argument', '캐릭터를 찾을 수 없습니다')
+  const n = String(Number(data.playerCount) || '')
+  const merged = { ...character, ...(character.variants?.[n] ?? {}) }
+  const { geminiApiKey, geminiModelPrimary, geminiModelFallback } = await getAdminConfig()
+  if (!geminiApiKey) throw new HttpsError('failed-precondition', '관리자가 아직 Gemini API 키를 설정하지 않았습니다')
+  try {
+    const parsed = await callGeminiJsonWithFallback(buildEpiloguePrompt({ scenario, character: merged, data }), {
+      apiKey: geminiApiKey,
+      primaryModel: geminiModelPrimary,
+      fallbackModel: geminiModelFallback,
+    })
+    return { paragraph: normalizeEpilogue(parsed) }
+  } catch (e) {
+    console.error('generateTrpgEpilogue failed', e)
+    return { paragraph: null } // 화면은 대본 에필로그로 대신한다
+  }
+})

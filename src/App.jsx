@@ -15,6 +15,8 @@ import MysteryIntroPage from './mysteryroom/pages/MysteryIntroPage.jsx'
 import MysteryRoomPage from './mysteryroom/pages/MysteryRoomPage.jsx'
 import MysteryRoomEditor from './mysteryroom/admin/MysteryRoomEditor.jsx'
 import MissedScenePlayPage from './pages/MissedScenePlayPage.jsx'
+import TrpgIntroPage from './trpg/TrpgIntroPage.jsx'
+import TrpgRoomPage from './trpg/TrpgRoomPage.jsx'
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
 
@@ -38,6 +40,8 @@ export default function App() {
       <Route path="/mystery/:scenarioId" element={<MysteryIntroPage />} />
       <Route path="/mystery/:scenarioId/:code" element={<MysteryRoomPage />} />
       <Route path="/missedscene/:scenarioId" element={<MissedScenePlayPage />} />
+      <Route path="/trpg/:scenarioId" element={<TrpgIntroPage />} />
+      <Route path="/trpg/:scenarioId/:code" element={<TrpgRoomPage />} />
       <Route path="/privacy" element={<PrivacyPolicyPage />} />
     </Routes>
     <SiteFooter />

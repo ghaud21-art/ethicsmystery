@@ -1,0 +1,132 @@
+// TRPG 방 동기화. 보안 규칙을 새로 배포하지 않도록 미스터리룸과 같은 mysteryRooms/{code} 경로를 쓰고
+// meta.kind = 'trpg'로 구분한다. 게임 상태는 rooms/{code}/trpg 하나에 두고 모든 행동을 트랜잭션으로 적용한다.
+import { useEffect, useState, useCallback } from 'react'
+import { ref, onValue, set, get, update, runTransaction, remove } from 'firebase/database'
+import { db } from '../firebase/firebaseConfig'
+import { newGame, reduce } from './engine.js'
+
+const ROOT = 'mysteryRooms'
+const roomRef = (code, sub = '') => ref(db, `${ROOT}/${code}${sub ? '/' + sub : ''}`)
+
+function randomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  return Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('')
+}
+
+export async function createTrpgRoom({ scenarioId, playerCount, name, uid }) {
+  for (let i = 0; i < 5; i++) {
+    const code = randomCode()
+    const snap = await get(roomRef(code, 'meta'))
+    if (snap.exists()) continue
+    await set(roomRef(code), {
+      meta: { scenarioId, hostUid: uid, playerCount, status: 'waiting', kind: 'trpg', createdAt: Date.now() },
+      players: { [uid]: { name, joinedAt: Date.now() } },
+    })
+    return code
+  }
+  throw new Error('방 코드를 만들지 못했습니다. 다시 시도해 주세요.')
+}
+
+export async function joinTrpgRoom({ code, name, uid }) {
+  const snap = await get(roomRef(code))
+  const room = snap.val()
+  if (!room?.meta || room.meta.kind !== 'trpg') throw new Error('그런 방이 없습니다. 코드를 확인해 주세요.')
+  if (room.players?.[uid]) return room.meta
+  if (room.meta.status !== 'waiting') throw new Error('이미 시작한 방입니다.')
+  if (Object.keys(room.players ?? {}).length >= room.meta.playerCount) throw new Error('방이 가득 찼습니다.')
+  await set(roomRef(code, `players/${uid}`), { name, joinedAt: Date.now() })
+  return room.meta
+}
+
+export async function peekTrpgRoom(code) {
+  const snap = await get(roomRef(code, 'meta'))
+  const meta = snap.val()
+  if (!meta || meta.kind !== 'trpg') throw new Error('그런 방이 없습니다.')
+  return meta
+}
+
+export function useTrpgRoom(code) {
+  const [room, setRoom] = useState(undefined)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    if (!code) return
+    return onValue(roomRef(code), (s) => setRoom(s.val()), (e) => setError(e.message))
+  }, [code])
+  return { room, error }
+}
+
+// 캐릭터 고르기 — claims/{charId}에 먼저 쓴 사람이 가진다. 비밀 시트를 읽고 1회 바꿀 수 있다.
+export async function claimChar(code, uid, charId, prevCharId, isSwap) {
+  const r = await runTransaction(roomRef(code, `claims/${charId}`), (cur) => (cur && cur !== uid ? undefined : uid))
+  if (!r.committed) throw new Error('다른 사람이 먼저 골랐어요.')
+  const updates = { [`players/${uid}/charId`]: charId }
+  if (prevCharId && prevCharId !== charId) updates[`claims/${prevCharId}`] = null
+  if (isSwap) updates[`players/${uid}/swapUsed`] = true
+  await update(roomRef(code), updates)
+}
+export async function releaseChar(code, uid, charId) {
+  await update(roomRef(code), { [`claims/${charId}`]: null, [`players/${uid}/charId`]: null })
+}
+
+export function rosterOf(room) {
+  return Object.fromEntries(Object.entries(room?.players ?? {}).filter(([, p]) => p.charId).map(([u, p]) => [u, p.charId]))
+}
+
+export async function startTrpg(code, S, room) {
+  const roster = rosterOf(room)
+  const st = newGame(S, roster)
+  await update(roomRef(code), { trpg: st, 'meta/status': 'playing', 'meta/startedAt': Date.now() })
+}
+
+// 모든 행동은 여기로 — 트랜잭션 안에서 엔진의 reduce를 실행한다. 거절된 행동(null)은 아무것도 바꾸지 않는다.
+export async function dispatch(code, S, room, action) {
+  const roster = rosterOf(room)
+  let rejected = false
+  await runTransaction(roomRef(code, 'trpg'), (cur) => {
+    if (!cur) return cur
+    const next = reduce(S, cur, action, roster)
+    if (!next) {
+      rejected = true
+      return undefined
+    }
+    rejected = false
+    return JSON.parse(JSON.stringify(next))
+  })
+  return !rejected
+}
+
+export async function finishRoom(code) {
+  await update(roomRef(code, 'meta'), { status: 'ended', endedAt: Date.now() })
+}
+export async function deleteRoom(code) {
+  await remove(roomRef(code))
+}
+export async function setAttention(code, on) {
+  await update(roomRef(code), { attention: on ? Date.now() : null })
+}
+
+// ───────── 개인 입력 (내 기기에만) ─────────
+const LKEY = (code, uid) => `ethicsmystery.trpg.${code}.${uid}`
+export function usePrivate(code, uid) {
+  const [data, setData] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LKEY(code, uid))) ?? {}
+    } catch {
+      return {}
+    }
+  })
+  const save = useCallback(
+    (patch) =>
+      setData((d) => {
+        const next = { ...d, ...patch }
+        try {
+          localStorage.setItem(LKEY(code, uid), JSON.stringify(next))
+        } catch {
+          // 저장소를 못 써도 이번 화면에서는 계속 쓸 수 있다
+        }
+        return next
+      }),
+    [code, uid],
+  )
+  return [data, save]
+}

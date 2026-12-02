@@ -1267,6 +1267,73 @@ function InvestigationPlayEditor({ draft, onChange, slotProps }) {
   )
 }
 
+// TRPG 편집기 — 관리자 스위치(AI 개인 에필로그·게스트)와 미디어 슬롯(M-xx, P-xx) 업로드.
+// 대본 자체는 JSON 편집으로 고친다. 미디어 슬롯 이름은 시나리오의 media 표를 그대로 쓴다.
+function TrpgEditorView({ draft, original, onChange, onSave, busy, saved, error }) {
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(original)
+  const mediaUrls = draft.mediaUrls ?? {}
+  const handleMediaUrlChange = async (fileName, url) => {
+    const next = { ...mediaUrls }
+    if (url) next[fileName] = url
+    else delete next[fileName]
+    await updateScenarioFields(draft.scenarioId, { mediaUrls: next })
+    onChange({ ...draft, mediaUrls: next })
+  }
+  const toggle = async (key, value) => {
+    await updateScenarioFields(draft.scenarioId, { [key]: value })
+    onChange({ ...draft, [key]: value })
+  }
+  const media = Object.entries(draft.media ?? {})
+  const done = media.filter(([id]) => mediaUrls[id]).length
+  const group = (id) => (id.startsWith('P-') ? '캐릭터 초상' : id.startsWith('M-9') ? '비밀 시트 배경' : '장면 미디어')
+  const groups = [...new Set(media.map(([id]) => group(id)))]
+  return (
+    <div className="page">
+      <Masthead showBack />
+      <div className="card row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ fontSize: 13 }}><span className="dim">TRPG 편집</span> · <strong>{draft.meta?.title ?? draft.scenarioId}</strong></div>
+        <button className="primary" onClick={onSave} disabled={!isDirty || busy} style={{ fontSize: 12, padding: '5px 12px' }}>
+          {busy ? '저장 중...' : saved ? '저장됨' : '변경사항 저장'}
+        </button>
+      </div>
+      {error && <p style={{ color: 'var(--blood-light)', fontSize: 12 }}>{error}</p>}
+      <div className="card col">
+        <strong style={{ fontSize: 14 }}>관리자 스위치 (누르면 바로 저장)</strong>
+        <label className="row" style={{ gap: 8, fontSize: 13 }}>
+          <input type="checkbox" checked={draft.aiEnabled !== false} onChange={(e) => toggle('aiEnabled', e.target.checked)} />
+          AI 개인 에필로그 — 엔딩에서 학생이 쓴 글·고른 길에 맞춘 문단을 자동으로 만듭니다. 끄면 대본 에필로그가 나옵니다.
+        </label>
+        <label className="row" style={{ gap: 8, fontSize: 13 }}>
+          <input type="checkbox" checked={draft.guestAllowed !== false} onChange={(e) => toggle('guestAllowed', e.target.checked)} />
+          게스트 허용 — 학교 코드 없이도(익명) 방을 만들고 AI 에필로그를 받을 수 있습니다.
+        </label>
+        <a href={`${window.location.origin}${window.location.pathname}#/trpg/${draft.scenarioId}`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--gold-light)', fontSize: 13 }}>실제 플레이 화면 열기 →</a>
+      </div>
+      <div className="card col">
+        <strong style={{ fontSize: 14 }}>소개 글</strong>
+        <label className="col" style={{ gap: 3, fontSize: 12 }}>
+          <span className="dim">제목</span>
+          <input value={draft.meta?.title ?? ''} onChange={(e) => onChange({ ...draft, meta: { ...draft.meta, title: e.target.value } })} />
+        </label>
+        <label className="col" style={{ gap: 3, fontSize: 12 }}>
+          <span className="dim">한 줄 소개</span>
+          <textarea rows={2} value={draft.meta?.subtitle ?? ''} onChange={(e) => onChange({ ...draft, meta: { ...draft.meta, subtitle: e.target.value } })} />
+        </label>
+        <p className="dim" style={{ fontSize: 11, margin: 0 }}>대본·캐릭터·엔딩은 관리자 목록의 'JSON 편집'으로 고칩니다.</p>
+      </div>
+      <p className="dim" style={{ fontSize: 12 }}>미디어 업로드됨 {done}/{media.length} — 비어 있는 자리는 플레이 화면에 이름표만 보입니다.</p>
+      {groups.map((g) => (
+        <div key={g} className="card col">
+          <strong style={{ fontSize: 14 }}>{g}</strong>
+          {media.filter(([id]) => group(id) === g).map(([id, m]) => (
+            <MediaSlot key={id} scenarioId={draft.scenarioId} mediaUrls={mediaUrls} onUrlChange={handleMediaUrlChange} kind={m.kind === 'video' ? 'video' : 'image'} label={`${id} · ${m.label}`} fileName={id} />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function MissedInvestigationEditorView({ draft, original, onChange, onSave, busy, saved, error }) {
   const isDirty = JSON.stringify(draft) !== JSON.stringify(original)
   const mediaUrls = draft.mediaUrls ?? {}
@@ -1843,6 +1910,20 @@ function EditorInner({ scenarioId }) {
         original={original}
         editMode={editMode}
         setEditMode={setEditMode}
+        onChange={(next) => { setDraft(next); setSaved(false) }}
+        onSave={handleSave}
+        busy={busy}
+        saved={saved}
+        error={error}
+      />
+    )
+  }
+
+  if (draft.contentType === 'trpg') {
+    return (
+      <TrpgEditorView
+        draft={draft}
+        original={original}
         onChange={(next) => { setDraft(next); setSaved(false) }}
         onSave={handleSave}
         busy={busy}

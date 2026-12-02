@@ -1,0 +1,99 @@
+/* TRPG — 종이 울리지 않는 학교 */
+.trpg-page { max-width: 820px; }
+.trpg-page.screen { max-width: 1100px; font-size: 1.15em; }
+.trpg-code { font-family: var(--font-mono); letter-spacing: 0.2em; color: var(--gold-light); }
+
+.trpg-media { display: block; width: 100%; max-height: 300px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--line); margin: 8px 0; background: #000; }
+.trpg-media.big { max-height: 520px; object-fit: contain; }
+.trpg-media-empty { display: flex; align-items: center; justify-content: center; height: 120px; background: repeating-linear-gradient(135deg, rgba(255,255,255,0.03) 0 10px, transparent 10px 20px); color: var(--ink-dim); font-size: 12px; }
+.trpg-media-empty.big { height: 180px; }
+.trpg-card .trpg-media-empty { height: 90px; }
+
+.trpg-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.trpg-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+.trpg-card .trpg-media { margin: 0; border: 0; border-radius: 0; max-height: 170px; }
+.trpg-card.mine { border-color: var(--gold); box-shadow: var(--glow); }
+.trpg-card.taken { opacity: 0.55; }
+.trpg-card-body { padding: 12px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.trpg-card-name { font-family: var(--font-head); font-size: 17px; }
+.trpg-quote { font-family: var(--font-head); font-size: 13px; color: var(--gold-light); }
+.trpg-stats { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--ink-dim); }
+.trpg-stats b { color: var(--ink); }
+
+.trpg-sheet { display: flex; flex-direction: column; gap: 6px; }
+.trpg-sheet-name { font-family: var(--font-head); margin: 0; font-size: 20px; }
+.trpg-sheet-name .dim { font-size: 13px; font-weight: 400; }
+.trpg-sheet-p { margin: 0; font-size: 13.5px; line-height: 1.75; }
+.trpg-sheet-p b { color: var(--gold-light); font-weight: 700; margin-right: 4px; }
+.trpg-abilities { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.7; }
+.trpg-abilities > div { padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.trpg-abilities > .on { border-color: var(--gold-dark); background: rgba(201,162,39,0.07); }
+.trpg-abilities > .off { opacity: 0.6; }
+.trpg-sheet-rules { font-size: 12px; color: var(--ink-dim); line-height: 1.7; border-top: 1px solid var(--line); padding-top: 6px; }
+.trpg-secret-foot { font-size: 12px; font-style: italic; color: var(--ink-dim); margin: 4px 0 0; }
+
+.trpg-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; border-bottom: 1px solid var(--line); }
+.trpg-scene-name { font-family: var(--font-head); font-size: 17px; }
+.trpg-me { font-size: 12px; }
+.trpg-meters { display: flex; gap: 12px; flex-wrap: wrap; }
+.trpg-meter { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-dim); }
+.trpg-meter b { color: var(--ink); min-width: 12px; }
+.trpg-pips { display: inline-flex; gap: 2px; }
+.trpg-pips i { width: 7px; height: 11px; border-radius: 2px; background: rgba(255,255,255,0.1); }
+.m-clock .trpg-pips i.on { background: #8fb3d9; }
+.m-light .trpg-pips i.on { background: var(--gold-light); }
+.m-bond .trpg-pips i.on { background: #d98f9f; }
+.trpg-meter-name { display: none; }
+@media (min-width: 640px) { .trpg-meter-name { display: inline; } }
+.trpg-strip { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--ink-dim); margin: 8px 0; }
+
+.trpg-scene-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 10px 0; }
+.trpg-scene-tabs button { font-size: 12px; padding: 4px 10px; }
+.trpg-scene-tabs button.on { border-color: var(--gold); color: var(--gold-light); }
+
+.trpg-script { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+.trpg-scene-title { font-family: var(--font-head); font-size: 22px; margin: 16px 0 4px; color: var(--gold-light); }
+.trpg-read { margin: 0; font-size: 15px; line-height: 1.9; font-family: var(--font-head); }
+.trpg-read.confession { border-left: 3px solid var(--gold); padding-left: 12px; }
+.trpg-reader { display: block; font-family: var(--font-body); font-size: 11px; color: var(--gold); letter-spacing: 0.04em; margin-bottom: 2px; }
+.trpg-guide, .trpg-guide-inline { margin: 0; font-size: 13px; color: var(--ink-dim); font-style: italic; line-height: 1.7; }
+.trpg-tick { font-size: 12px; color: #8fb3d9; display: flex; flex-direction: column; gap: 4px; }
+.trpg-private { margin: 0; padding: 10px 12px; border: 1px dashed var(--gold-dark); border-radius: var(--radius-sm); font-size: 14px; line-height: 1.8; }
+.trpg-outcome { margin: 0; font-size: 14px; line-height: 1.8; padding: 8px 12px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.03); }
+.trpg-outcome.ok { border-left: 3px solid #7fb98a; }
+.trpg-outcome.no { border-left: 3px solid var(--blood-light); }
+.trpg-choice { margin: 0; font-size: 13px; color: var(--gold-light); }
+.trpg-ability { margin: 0; font-size: 12.5px; color: #d98f9f; }
+.trpg-quote-line { margin: 0; padding-left: 14px; font-family: var(--font-head); font-size: 15px; color: var(--gold-light); line-height: 1.8; }
+.trpg-quote-line.muted { color: var(--ink-dim); font-style: italic; }
+
+.trpg-roll { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.trpg-roll-parts { font-size: 11px; }
+.trpg-die { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); font-weight: 800; background: rgba(255,255,255,0.06); }
+.trpg-die.ok { border-color: #7fb98a; color: #a6dcb1; }
+.trpg-die.no { border-color: var(--blood-light); color: #e38a7e; }
+
+.trpg-panel { position: sticky; bottom: 0; background: var(--panel); border: 1px solid var(--gold-dark); border-radius: var(--radius); padding: 14px; margin-top: 12px; box-shadow: 0 -8px 24px rgba(0,0,0,0.45); display: flex; flex-direction: column; gap: 6px; max-height: 62vh; overflow-y: auto; }
+.trpg-panel-inner { padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.trpg-ask { margin: 0; font-weight: 700; font-size: 14.5px; line-height: 1.6; }
+.trpg-opt { text-align: left; line-height: 1.6; }
+.trpg-opt.small { text-align: center; }
+.trpg-opt.on { border-color: var(--gold); background: rgba(201,162,39,0.12); color: var(--gold-light); }
+.trpg-proposal { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; padding: 8px; border-radius: var(--radius-sm); background: rgba(201,162,39,0.08); }
+.trpg-roller { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 12.5px; }
+.trpg-roller-name { font-weight: 700; }
+.trpg-roller button, .trpg-roller select { font-size: 12px; }
+
+.trpg-screen-status { padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 16px; line-height: 1.7; }
+
+.trpg-ending { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; padding: 18px; border: 1px solid var(--gold-dark); border-radius: var(--radius); background: var(--panel); }
+.trpg-ending-title { font-family: var(--font-head); font-size: 26px; margin: 0; color: var(--gold-light); }
+.trpg-gate { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.trpg-epilogue { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding: 22px 20px; border-radius: var(--radius); background: #f3ead7; color: #2b2116; }
+.trpg-epilogue .kicker { color: #8a6c17; }
+.trpg-epilogue .dim { color: #7a6a52; }
+.trpg-epilogue .trpg-quote-line { color: #6b4f0f; }
+.trpg-epilogue .trpg-media { border-color: rgba(0,0,0,0.1); }
+.trpg-ep-line { margin: 0; font-family: var(--font-head); font-size: 15px; line-height: 1.95; }
+
+.trpg-attention { position: fixed; inset: 0; z-index: 100; background: rgba(10,7,4,0.94); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 26px; font-family: var(--font-head); }

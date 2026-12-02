@@ -4,7 +4,7 @@
 import fs from 'fs'
 import path from 'path'
 
-const SUPPORTED = ['1.0', '1.1', '1.2', 'tanmun-1.0', 'room-2.0', 'missedscene-1.0', 'missedscene-2.0']
+const SUPPORTED = ['1.0', '1.1', '1.2', 'tanmun-1.0', 'room-2.0', 'missedscene-1.0', 'missedscene-2.0', 'trpg-1.0']
 
 function nestedArrays(x, p = '$', out = []) {
   if (Array.isArray(x)) x.forEach((v, i) => { if (Array.isArray(v)) out.push(`${p}[${i}]`); nestedArrays(v, `${p}[${i}]`, out) })
@@ -151,13 +151,43 @@ async function room(s, E) {
 }
 
 let failed = 0
+function trpg(s, E, W) {
+  if (s.schemaVersion !== 'trpg-1.0') E("schemaVersion은 'trpg-1.0'이어야 합니다")
+  for (const k of ['meta', 'rules', 'dice', 'stats', 'meters', 'confession', 'characters', 'scenes', 'endings', 'world', 'epilogue', 'reflectionPrompts', 'media']) if (s[k] == null) E(`${k} 필드가 없습니다`)
+  const media = s.media ?? {}
+  const ids = new Set((s.characters ?? []).map((c) => c.id))
+  const need = (id, where) => { if (id && !media[id]) W(`media 표에 없는 미디어 id ${id} (${where})`) }
+  for (const c of s.characters ?? []) {
+    need(c.portrait, c.id); need(c.sheetMedia, c.id)
+    if (!c.mask || !(c.face || c.faceChoice)) E(`${c.id}: mask와 face(또는 faceChoice)가 필요합니다`)
+    if (!Array.isArray(c.epilogue) || c.epilogue.length !== 2) E(`${c.id}: epilogue는 [고백함, 안 함] 두 문단`)
+  }
+  for (const n of s.meta?.supportedPlayerCounts ?? []) {
+    const active = new Set((s.characters ?? []).filter((c) => (c.minPlayers ?? 0) <= n).map((c) => c.id))
+    if (active.size !== n) E(`${n}인일 때 활성 캐릭터 수가 ${active.size}명입니다`)
+    for (const sc of s.scenes ?? []) { const d = sc.decider?.[String(n)]; if (d && !active.has(d)) E(`${sc.id}: ${n}인 결정권자 ${d}가 활성 캐릭터가 아닙니다`) }
+  }
+  const T = new Set(['read', 'guide', 'media', 'private', 'common', 'effect', 'setRoofMode', 'roofEnd', 'ending', 'pause', 'choice', 'check', 'input', 'skippable', 'confess', 'designate', 'vote', 'finalInput'])
+  const walk = (bs, where) => (bs ?? []).forEach((b, i) => {
+    if (!T.has(b.t)) E(`${where}[${i}]: 알 수 없는 beat 종류 ${b.t}`)
+    if (b.t === 'media' && !b.byLight) need(b.id, where)
+    if (b.t === 'choice') { if (b.decider && b.decider !== 'scene' && !ids.has(b.decider)) E(`${where}: decider ${b.decider} 없음`); (b.options ?? []).forEach((o) => walk(o.beats, `${where}/${o.id}`)) }
+    if (b.t === 'check') { for (const k of ['success', 'fail']) walk(b[k], `${where}/${k}`); if (!b.stat || !b.target) E(`${where}: check에는 stat, target이 필요합니다`) }
+    if (b.t === 'skippable') { walk(b.read, `${where}/read`); walk(b.skip, `${where}/skip`) }
+  })
+  for (const sc of s.scenes ?? []) walk(sc.beats, sc.id)
+  if (!(s.scenes ?? []).some((sc) => (sc.beats ?? []).some((b) => b.t === 'ending'))) E('ending beat가 없습니다')
+  for (const e of s.endings ?? []) need(e.media, e.id)
+}
+
 for (const f of process.argv.slice(2)) {
   const errors = [], warns = []
   const E = (m) => errors.push(m), W = (m) => warns.push(m)
   let s
   try { s = JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) { console.log(`✗ ${f}\n  JSON 파싱 실패: ${e.message}`); failed++; continue }
   common(s, E, W)
-  if (s.contentType === 'tanmun' || s.schemaVersion === 'tanmun-1.0') tanmun(s, E, W)
+  if (s.contentType === 'trpg' || s.schemaVersion === 'trpg-1.0') trpg(s, E, W)
+  else if (s.contentType === 'tanmun' || s.schemaVersion === 'tanmun-1.0') tanmun(s, E, W)
   else if (s.contentType === 'mysteryroom' || String(s.schemaVersion).startsWith('room-')) await room(s, E)
   else if (s.contentType === 'missedscene' || String(s.schemaVersion).startsWith('missedscene')) missed(s, E, W)
   else murder(s, E, W)
