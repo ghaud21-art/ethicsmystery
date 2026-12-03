@@ -75,13 +75,16 @@ export default function TrpgIntroPage() {
         <p style={{ margin: 0, lineHeight: 1.8 }}>{S.meta.subtitle}</p>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <span className="stat-chip">{S.meta.estimatedMinutes}분</span>
-          <span className="stat-chip">{S.meta.supportedPlayerCounts.join('·')}인 모둠</span>
+          <span className="stat-chip">{S.meta.supportedPlayerCounts.join('·')}인{Math.max(...S.meta.supportedPlayerCounts) > 2 ? ' 모둠' : ''}</span>
+          {S.difficulty && <span className="stat-chip">난이도 {S.difficulty}</span>}
           {S.meta.audience && <span className="stat-chip">{S.meta.audience}</span>}
         </div>
+        {S.contentNote && <div className="trpg-content-note"><b>시작하기 전에</b><br />{S.contentNote}</div>}
+        {S.introNote && <p className="dim" style={{ fontSize: 12.5, margin: 0, lineHeight: 1.7 }}>{S.introNote}</p>}
         <strong style={{ fontSize: 13, marginTop: 6 }}>이렇게 놉니다</strong>
         <ol style={{ margin: 0, paddingLeft: 20, fontSize: 13, lineHeight: 1.8 }}>{S.rules.map((r, i) => <li key={i}>{r}</li>)}</ol>
         <p className="dim" style={{ fontSize: 12, margin: 0, lineHeight: 1.7 }}>
-          각자 캐릭터를 하나 맡아 대본을 돌아가며 읽고, 결정과 주사위로 이야기를 함께 만듭니다. 모둠 한가운데에 태블릿·노트북으로 '공용 화면'을 띄우면 더 좋아요.
+          {S.howTo ?? "각자 캐릭터를 하나 맡아 대본을 돌아가며 읽고, 결정과 주사위로 이야기를 함께 만듭니다. 모둠 한가운데에 태블릿·노트북으로 '공용 화면'을 띄우면 더 좋아요."}
           {S.aiEnabled !== false && ' 마지막에는 내가 쓴 글과 고른 길에 맞춰 나만의 에필로그가 자동으로 만들어집니다.'}
         </p>
       </div>

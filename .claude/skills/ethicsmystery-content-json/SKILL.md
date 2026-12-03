@@ -40,7 +40,7 @@ description: 윤리미스터리(ethicsmystery) 사이트에 올릴 콘텐츠 기
 | 3~5인 역할극, 범인 지목, 1·2단계 단서, AP, 낭독 대본 | 머더미스터리 `murder` | [references/murder.md](references/murder.md) | `public/scenarios/mask_ep3_plato_aristotle.json` |
 | 1인 영상 게임. 장면 5개가 차례로(직업인의 하루 등) | 놓친 장면 1.0 | [references/missedscene.md](references/missedscene.md) | `missed_scene_01(놓친 장면 01. 일터 편).json` (저장소 루트) |
 | 1인 영상 조사. 장소 7곳 중 5곳, 진술 뒤집기, 단서 잇기, 보고서 | 놓친 장면 2.0 조사 모드 | [references/missedscene.md](references/missedscene.md) | `public/scenarios/missed_scene_02_village.json` |
-| 5~7인 탁상 역할극, 캐릭터 비밀 시트, 주사위 판정, 고백, 비밀 투표, AI 개인 에필로그 | TRPG `trpg-1.0` | [references/trpg.md](references/trpg.md) | `public/scenarios/trpg_school_01.json` (생성: `examples/trpg_school.py`) |
+| 탁상 역할극(5~7인 모둠 또는 1~2인 + 대본 동반자), 캐릭터 비밀 시트, 개인 프롤로그, 주사위 판정, 고백, 비밀 투표, 개인 에필로그 | TRPG `trpg-1.0` | [references/trpg.md](references/trpg.md) | 모둠: `public/scenarios/trpg_school_01.json` (생성: `examples/trpg_school.py`) · 1~2인: `public/scenarios/trpg_broadcast_01.json` (생성: `examples/trpg_broadcast.py`) |
 | 모둠 방탈출, 방 3개 퍼즐, 최종 문(토론/양식), 25분 | 미스터리룸 `room-2.0` | [references/mysteryroom.md](references/mysteryroom.md) | `public/scenarios/room_compose_hearing_01.json` |
 
 ## 모든 유형 공통 규칙 (꼭 지킨다)

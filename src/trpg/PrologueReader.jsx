@@ -5,7 +5,7 @@ import { savePrologue } from './store.js'
 // 개인 프롤로그 — 내 화면에서 혼자 한 장씩 넘겨 읽는다.
 // 한 장 안에서는 앞에서부터 읽어 내려가다가, 고르기·쓰기가 나오면 거기서 멈추고 답하면 이어진다.
 // 고른 것·쓴 것은 바로 방에 저장되어(prologue/{charId}) 본편 대사와 엔딩에 다시 나온다.
-export default function PrologueReader({ S, n, charId, data, code, onClose }) {
+export default function PrologueReader({ S, n, charId, data, code, onClose, readOnly }) {
   const c = charOf(S, charId, n)
   const pages = c.prologue?.pages ?? []
   const answers = data.answers ?? {}
@@ -17,6 +17,7 @@ export default function PrologueReader({ S, n, charId, data, code, onClose }) {
   const url = S.mediaUrls?.[c.prologue?.media?.[page] ?? '']
 
   const answer = async (key, v) => {
+    if (readOnly) return
     setBusy(true)
     try {
       await savePrologue(code, charId, { [`answers/${key}`]: v })
@@ -28,12 +29,12 @@ export default function PrologueReader({ S, n, charId, data, code, onClose }) {
   const go = async (to) => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
     if (to >= pages.length) {
-      await savePrologue(code, charId, { done: true, page: 0 })
+      if (!readOnly) await savePrologue(code, charId, { done: true, page: 0 })
       onClose()
       return
     }
     setPage(to)
-    if (!data.done) savePrologue(code, charId, { page: to })
+    if (!data.done && !readOnly) savePrologue(code, charId, { page: to })
   }
 
   // 이 장에서 보여 줄 블록: 아직 답하지 않은 고르기·쓰기까지만

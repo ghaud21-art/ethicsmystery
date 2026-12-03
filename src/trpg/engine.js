@@ -28,6 +28,22 @@ export function deciderOf(S, sceneIdx, n) {
   if (!d) return null
   return typeof d === 'string' ? d : d[String(n)] ?? Object.values(d)[0]
 }
+// 사람이 맡지 않은 캐릭터(1인 플레이의 동반자 등) — 대본 규칙(npc)으로 움직인다
+export const isNpc = (st, id) => !!st?.npc?.includes(id)
+export const humansOf = (st) => Object.keys(st.chars ?? {}).filter((id) => !isNpc(st, id))
+// 이 선택을 누가 정하는가. 정할 사람이 동반자인데 대본 규칙(npc)이 없으면 사람이 대신 정한다.
+export function chooserOf(S, st, b) {
+  const base = !b.decider || b.decider === 'scene' ? deciderOf(S, st.sceneIdx, st.n) : b.decider
+  if (base && isNpc(st, base) && !b.npc) return humansOf(st)[0]
+  return base
+}
+// 입력을 쓰는 사람: writer가 있으면 그 사람만(동반자면 사람이 대신), 없으면 모두
+export function writersOf(S, st, b) {
+  if (!b.writer) return Object.keys(st.chars)
+  if (!st.chars[b.writer]) return []
+  return [isNpc(st, b.writer) ? humansOf(st)[0] : b.writer]
+}
+
 // 지금 쓸 수 있는 특기(가면 또는 맨얼굴). 통합 캐릭터는 고백 때 고른 맨얼굴 특기.
 export function abilityOf(S, st, id, n) {
   const c = charOf(S, id, n)
@@ -100,10 +116,24 @@ export function proText(S, n, pro, id, key, depth = 0) {
   if (blk?.t === 'choice') return blk.options.find((o) => o.id === v)?.text ?? ''
   return String(v)
 }
+// 조사 자동 고르기: {pro.mujin.gen:가} → '칠호가' / '복순이가'… 학생이 지은 이름 뒤에 붙는 조사
+const JOSA = [['이', '가'], ['은', '는'], ['을', '를'], ['과', '와'], ['아', '야'], ['이랑', '랑'], ['으로', '로'], ['이라는', '라는'], ['이에요', '예요']]
+export function josa(word, p) {
+  const pair = JOSA.find((x) => x.includes(p))
+  if (!pair) return word + p
+  const ch = String(word).trim().slice(-1)
+  const code = ch.charCodeAt(0) - 0xac00
+  let batchim = code >= 0 && code <= 11171 ? code % 28 : /[013678lmnr]$/i.test(ch) ? 1 : 0
+  if (pair[0] === '으로' && batchim === 8) batchim = 0 // ㄹ 받침은 '로'
+  return word + (batchim ? pair[0] : pair[1])
+}
 // {pro.x.y}만 바꾼다(방이 시작되기 전 비밀 시트 등에서도 씀)
 export function fillPro(S, n, pro, text, depth = 0) {
   if (depth > 3) return String(text ?? '')
-  return String(text ?? '').replace(/\{pro\.(\w+)\.(\w+)\}/g, (m, id, key) => proText(S, n, pro, id, key, depth))
+  return String(text ?? '').replace(/\{pro\.(\w+)\.(\w+)(?::([가-힣]+))?\}/g, (m, id, key, p) => {
+    const v = proText(S, n, pro, id, key, depth)
+    return p ? josa(v, p) : v
+  })
 }
 
 // ───────── 경로 ─────────
@@ -140,16 +170,45 @@ export function newGame(S, roster, prologueRaw) {
     active: null, pending: null, ended: null,
   }
   st.pro = fillPrologue(S, n, prologueRaw)
-  return advance(S, st, roster)
+  const taken = new Set(Object.values(roster))
+  st.npc = Object.keys(st.chars).filter((id) => !taken.has(id))
+  st.inputs = {}
+  return runNpc(S, advance(S, st, roster), roster)
 }
 
 // ───────── 조건·치환 ─────────
-function cond(S, st, c) {
+const known = (st, id) => !!st.chars[id]?.confessed
+const selfConf = (st, id) => !!st.chars[id]?.confessed && !st.chars[id]?.exposed
+export function cond(S, st, c, ctx = {}) {
   if (!c) return true
   if (c.light && !(st.meters.light >= c.light[0] && st.meters.light <= c.light[1])) return false
+  // m: { 지표: [최소, 최대] }
+  if (c.m && Object.entries(c.m).some(([k, [lo, hi]]) => !(st.meters[k] >= lo && st.meters[k] <= hi))) return false
+  if (c.eq && st.flags[c.eq[0]] !== c.eq[1]) return false
+  if (c.not && cond(S, st, c.not, ctx)) return false
+  if (c.any && !c.any.some((x) => cond(S, st, x, ctx))) return false
+  if (c.all && !c.all.every((x) => cond(S, st, x, ctx))) return false
+  if (c.n && st.n !== c.n) return false
+  if (c.npc != null && (c.npc === true ? !st.npc?.length : c.npc === false ? st.npc?.length : !isNpc(st, c.npc))) return false
+  // self: 스스로 고백 / known: 고백했거나 들킴 ('all' = 모두, '$me' = 지금 판단하는 캐릭터)
+  const who = (v) => (v === '$me' ? ctx.char : v)
+  if (c.self && !(c.self === 'all' ? Object.keys(st.chars).every((id) => selfConf(st, id)) : selfConf(st, who(c.self)))) return false
+  if (c.known && !(c.known === 'all' ? Object.keys(st.chars).every((id) => known(st, id)) : known(st, who(c.known)))) return false
+  if (c.humanSelf && !humansOf(st).some((id) => selfConf(st, id))) return false
+  if (c.input && !Object.values(st.inputs?.[c.input] ?? {}).some((v) => v)) return false
+  // poll: [투표 id, 결과] / split: 투표 id(끝내 갈림) / final: [투표 id, 답] 모두 그 답 / mutual: 투표 id(서로를 지목)
+  const P = st.flags.polls ?? {}
+  if (c.poll && P[c.poll[0]]?.result !== c.poll[1]) return false
+  if (c.split && !P[c.split]?.split) return false
+  if (c.final && !(Object.values(P[c.final[0]]?.answers ?? {}).length && Object.values(P[c.final[0]].answers).every((v) => v === c.final[1]))) return false
+  if (c.mutual) {
+    const A = P[c.mutual]?.answers ?? {}
+    if (!Object.entries(A).some(([x, y]) => y !== x && A[y] === x)) return false
+  }
   if (c.flag && !st.flags[c.flag]) return false
   if (c.confessed && !st.chars[c.confessed]?.confessed) return false
   if (c.choice && st.flags.choices[c.choice[0]] !== c.choice[1]) return false
+  if (c.target && st.flags.target !== c.target) return false
   if (c.has && !st.chars[c.has]) return false
   if (c.pro && st.pro?.[c.pro[0]]?.[c.pro[1]] !== c.pro[2]) return false
   return true
@@ -163,6 +222,11 @@ export function subst(S, st, text, extra = {}) {
     designated: des && des !== 'all' ? des.map((id) => charName(S, id)).join(', ') : '',
     ...extra,
   }
+  // {in.키} 함께 남긴 글(쓴 사람 한 명의 글, 여럿이면 첫 글) · {in.키.캐릭터}
+  text = String(text ?? '').replace(/\{in\.(\w+)(?:\.(\w+))?\}/g, (m, k, id) => {
+    const v = st.inputs?.[k] ?? {}
+    return id ? v[id] ?? '' : Object.values(v).find((x) => x) ?? ''
+  })
   return fillPro(S, st.n, st.pro, text).replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m))
 }
 function pushLog(S, st, item) {
@@ -205,6 +269,22 @@ function applyFx(S, st, fxList, ctx = {}) {
       st.flags[fx.flag] = fx.set === '{target}' ? st.flags.target : fx.set
     } else if (fx.status && ctx.char) {
       if (!immune(S, st, ctx.char, st.n)) st.chars[ctx.char].statuses[fx.status] = true
+    } else if (fx.expose) {
+      // 들킴: 스스로 말하지 않았지만 드러남. 특기는 맨얼굴로 바뀐다.
+      const id = fx.expose
+      const cs = st.chars[id]
+      if (cs && !cs.confessed) {
+        cs.confessed = true
+        cs.exposed = true
+        st.confessOrder.push(id)
+        const c = charOf(S, id, st.n)
+        if (fx.text && (c.confessText || c.confessLine)) pushLog(S, st, { kind: 'read', text: subst(S, st, c.confessText ?? c.confessLine), char: id, confession: true })
+        pushLog(S, st, { kind: 'guide', text: `${c.name}의 비밀이 드러났습니다. (스스로 말한 것이 아니라 들킨 것으로 기록)` })
+      }
+    } else if (fx.confess) {
+      if (st.chars[fx.confess] && !st.chars[fx.confess].confessed) confessSuccess(S, st, {}, fx.confess)
+    } else if (fx.spendMask) {
+      if (!st.chars[fx.spendMask]?.confessed && abilityLeft(S, st, fx.spendMask, st.n) > 0) spend(S, st, fx.spendMask, st.n)
     } else if (fx.broadcast) {
       const who = fx.broadcast === 'target' ? st.flags.target : ctx.char
       if (who && !st.flags.broadcastSent.includes(who)) st.flags.broadcastSent.push(who)
@@ -243,7 +323,7 @@ export function advance(S, st, roster) {
     switch (b.t) {
       case 'read':
       case 'guide':
-        pushLog(S, st, { kind: b.t, text: subst(S, st, b.text) })
+        pushLog(S, st, { kind: b.t, text: subst(S, st, b.text), ...(b.style ? { style: b.style } : {}) })
         st.queue.shift()
         break
       case 'media':
@@ -265,6 +345,17 @@ export function advance(S, st, roster) {
         st.queue.shift()
         applyFx(S, st, b.fx)
         break
+      case 'answerInputs': {
+        // 함께 남긴 글을 종류별로 나눠 답 문단을 붙인다(낱말 찾기)
+        st.queue.shift()
+        for (const [id, q] of Object.entries(st.inputs?.[b.key] ?? {})) {
+          if (!q) continue
+          const cat = b.cats.find((ct) => ct.kw.some((w) => q.includes(w))) ?? b.other
+          if (b.intro) pushLog(S, st, { kind: 'guide', text: subst(S, st, b.intro, { name: charName(S, id), q }) })
+          pushLog(S, st, { kind: 'read', text: subst(S, st, cat.text), style: b.style })
+        }
+        break
+      }
       case 'setRoofMode':
         st.flags.roofMode = b.mode
         st.queue.shift()
@@ -311,7 +402,7 @@ function makeActive(S, st, path, b, roster) {
     pushLog(S, st, { kind: 'guide', text: S.confession.guide })
   }
   if (b.t === 'input' || b.t === 'finalInput') a.done = {}
-  if (b.t === 'vote') a.votes = {}
+  if (b.t === 'vote' || b.t === 'poll') a.votes = {}
   if (b.t === 'choice') a.proposal = null
   return a
 }
@@ -332,6 +423,16 @@ export function rollMods(S, st, b, id, opts = {}) {
     mod -= 1
     parts.push('지침 −1')
   }
+  for (const bo of b.bonus ?? []) {
+    if (cond(S, st, bo.if, { char: id })) {
+      mod += bo.d
+      parts.push(`${bo.label} ${bo.d > 0 ? '+' : '−'}${Math.abs(bo.d)}`)
+    }
+  }
+  if (opts.plus2) {
+    mod += 2
+    parts.push(`${charName(S, opts.plus2)}의 도움 +2`)
+  }
   const helpers = opts.helpers ?? []
   if (helpers.length) {
     mod += helpers.length
@@ -344,7 +445,7 @@ const d6 = () => 1 + Math.floor(Math.random() * 6)
 function doRoll(S, st, a, b, id, opts = {}) {
   const r = a.rollers[id] ?? (a.rollers[id] = {})
   const helpers = a.help?.[id] ?? []
-  const { mod, parts } = rollMods(S, st, b, id, { statFrom: opts.statFrom, helpers })
+  const { mod, parts } = rollMods(S, st, b, id, { statFrom: opts.statFrom, helpers, plus2: a.plus2?.[id] })
   const die = opts.die ?? d6()
   Object.assign(r, { state: 'rolled', die, mod, parts, total: die + mod, target: b.target, ok: die + mod >= b.target, by: opts.by ?? id })
   if (opts.auto) Object.assign(r, { die: null, total: null, ok: true, auto: true, parts: [opts.auto] })
@@ -355,7 +456,8 @@ function doRoll(S, st, a, b, id, opts = {}) {
 export function confessTarget(S, st, a, id) {
   const C = S.confession
   let t = st.meters.bond >= C.bondEase.bond ? C.bondEase.target : C.target
-  const parts = [`목표 ${t}${st.meters.bond >= C.bondEase.bond ? ' (유대 3 이상)' : ''}`]
+  const bn = S.meters.find((m) => m.id === 'bond')?.name ?? '유대'
+  const parts = [`목표 ${t}${st.meters.bond >= C.bondEase.bond ? ` (${bn} ${C.bondEase.bond} 이상)` : ''}`]
   if (a.roof) {
     t += C.roofBonus
     parts.push(`옥상 ${C.roofBonus}`)
@@ -386,16 +488,23 @@ function confessSuccess(S, st, a, id) {
   if (a.roof) {
     pushLog(S, st, { kind: 'read', text: subst(S, st, c.roofLine), char: id, confession: true })
     if (c.roofLineIf && st.chars[c.roofLineIf.confessed]?.confessed) pushLog(S, st, { kind: 'read', text: c.roofLineIf.text })
+  } else if (c.confessText) {
+    pushLog(S, st, { kind: 'read', text: subst(S, st, c.confessText), char: id, confession: true })
   } else {
     pushLog(S, st, { kind: 'confession', char: id, text: `“${subst(S, st, c.confessLine)}”` })
   }
   if (c.confessTail) pushLog(S, st, { kind: 'read', text: subst(S, st, c.confessTail), char: id, confession: true })
-  if (st.confessOrder.length === 1) pushLog(S, st, { kind: 'read', text: S.confession.firstAfter })
-  if (st.confessOrder.length === 2) pushLog(S, st, { kind: 'read', text: S.confession.secondAfter })
+  if (st.confessOrder.length === 1 && S.confession.firstAfter) pushLog(S, st, { kind: 'read', text: S.confession.firstAfter })
+  if (st.confessOrder.length === 2 && S.confession.secondAfter) pushLog(S, st, { kind: 'read', text: S.confession.secondAfter })
 }
 
 // ───────── 엔딩 ─────────
 export function computeEnding(S, st) {
+  // 조건을 if(일반 조건식)로 적은 시나리오: 위에서부터 처음 맞는 엔딩
+  if (S.endings.some((e) => e.if)) {
+    const e = S.endings.find((x) => !x.if || cond(S, st, x.if))
+    return { endingId: e?.id ?? S.endings[S.endings.length - 1].id }
+  }
   const n = st.n
   const k = st.confessOrder.length
   const des = st.final.designate
@@ -433,6 +542,9 @@ export function norm(src) {
   st.final ??= {}
   st.chars ??= {}
   st.pro ??= {}
+  st.npc ??= []
+  st.inputs ??= {}
+  st.flags.polls ??= {}
   st.active ??= null
   st.pending ??= null
   st.ended ??= null
@@ -450,12 +562,94 @@ export function norm(src) {
     a.boost ??= {}
     a.done ??= {}
     a.votes ??= {}
+    a.plus2 ??= {}
     a.proposal ??= null
   }
   return st
 }
 
 export function reduce(S, prev, action, roster) {
+  const next = reduceCore(S, prev, action, roster)
+  return next ? runNpc(S, next, roster) : null
+}
+
+// ───────── 동반자(사람이 맡지 않은 캐릭터) ─────────
+// 지금 동반자가 할 차례면 그 행동을 돌려준다. 판단 규칙은 대본의 npc 목록(위에서부터 처음 맞는 것).
+function npcPick(S, st, rules, id, fallback) {
+  for (const r of rules ?? []) if (cond(S, st, r.if, { char: id })) return r.opt
+  return fallback
+}
+export function npcAction(S, st) {
+  const npc = st.npc ?? []
+  if (!npc.length || st.ended) return null
+  if (st.pending?.type === 'blockLight' && npc.includes(st.pending.by)) return { type: 'blockLight', by: st.pending.by, block: false }
+  const a = st.active
+  if (!a) return null
+  const b = getBeat(S, a.path)
+  switch (a.t) {
+    case 'choice': {
+      const d = chooserOf(S, st, b)
+      if (!npc.includes(d)) return null
+      if (a.proposal) return { type: 'confirm', by: d }
+      const opt = npcPick(S, st, b.npc, d, b.options[0].id)
+      const o = b.options.find((x) => x.id === opt) ?? b.options[0]
+      return { type: 'propose', by: d, opt: o.id, target: o.pick ? humansOf(st)[0] : undefined }
+    }
+    case 'check': {
+      const w = Object.entries(a.rollers).find(([id, r]) => r.state === 'wait' && npc.includes(id))
+      if (w) return { type: 'roll', by: w[0] }
+      const rs = Object.keys(a.rollers)
+      if (rs.length && rs.every((id) => npc.includes(id)) && Object.values(a.rollers).every((r) => r.state !== 'wait')) return { type: 'resolve', by: rs[0] }
+      return null
+    }
+    case 'input': {
+      const id = writersOf(S, st, b).find((x) => npc.includes(x) && !a.done[x])
+      const tx = b.npcText && typeof b.npcText === 'object' ? b.npcText[id] ?? '' : b.npcText ?? ''
+      return id ? { type: 'inputDone', by: id, text: tx } : null
+    }
+    case 'confess': {
+      const id = npc.find((x) => !a.decided[x] && !st.chars[x].confessed)
+      if (!id) return null
+      if (a.first && a.first !== id && !a.decided[a.first]) return null
+      // 사람이 먼저 정한 뒤에 동반자가 정한다
+      if (humansOf(st).some((h) => !a.decided[h] && !st.chars[h].confessed)) return null
+      return cond(S, st, S.npcConfess, { char: id }) ? { type: 'confessNpc', by: id } : { type: 'confessSkip', by: id }
+    }
+    case 'poll': {
+      const id = npc.find((x) => !a.votes[x])
+      if (!id) return null
+      let opt = npcPick(S, st, b.npc, id, b.options[0].id)
+      if (opt === '$follow') {
+        const h = humansOf(st).find((x) => a.votes[x])
+        if (!h) return null
+        opt = a.votes[h]
+      }
+      return { type: 'pollVote', by: id, opt }
+    }
+    case 'vote': {
+      const id = npc.find((x) => !a.votes[x])
+      return id ? { type: 'vote', by: id, yes: true } : null
+    }
+    case 'finalInput': {
+      const id = npc.find((x) => !a.done[x])
+      return id ? { type: 'finalDone', by: id } : null
+    }
+    default:
+      return null
+  }
+}
+export function runNpc(S, st, roster) {
+  for (let g = 0; g < 60; g++) {
+    const act = npcAction(S, st)
+    if (!act) break
+    const next = reduceCore(S, st, act, roster)
+    if (!next) break
+    st = next
+  }
+  return st
+}
+
+function reduceCore(S, prev, action, roster) {
   const st = norm(prev)
   const n = st.n
   const by = action.by
@@ -496,7 +690,7 @@ export function reduce(S, prev, action, roster) {
     // 선택: 결정권자가 고르고(proposal) 확정한다. 맨얼굴 「나는 이쪽」은 제안을 되돌려 다시 토론하게 한다.
     case 'propose': {
       if (a.t !== 'choice') return null
-      const decider = b.decider === 'scene' ? deciderOf(S, st.sceneIdx, n) : b.decider
+      const decider = chooserOf(S, st, b)
       if (decider && st.chars[decider] && by !== decider) return null
       const opt = b.options.find((o) => o.id === action.opt)
       if (!opt) return null
@@ -513,7 +707,7 @@ export function reduce(S, prev, action, roster) {
     }
     case 'confirm': {
       if (a.t !== 'choice' || !a.proposal) return null
-      const decider = b.decider === 'scene' ? deciderOf(S, st.sceneIdx, n) : b.decider
+      const decider = chooserOf(S, st, b)
       if (decider && st.chars[decider] && by !== decider) return null
       const opt = b.options.find((o) => o.id === a.proposal.opt)
       st.flags.choices[b.id] = opt.id
@@ -563,12 +757,28 @@ export function reduce(S, prev, action, roster) {
         spend(S, st, by, n)
         opts = { statFrom: action.from }
       }
+      if (action.mode === 'autoStat') {
+        const ab = abilityOf(S, st, by, n)
+        const stats = Array.isArray(b.stat) ? b.stat : [b.stat]
+        if (!ab || ab.effect !== 'autoStat' || !stats.includes(ab.stat) || abilityLeft(S, st, by, n) <= 0) return null
+        spend(S, st, by, n)
+        opts = { auto: `「${ab.name}」 자동 성공` }
+      }
       if (action.mode === 'auto') {
         if (!b.investigate || !canUse(S, st, by, n, 'autoInvestigate')) return null
         spend(S, st, by, n)
         opts = { auto: '「정답은 이거야」 자동 성공' }
       }
       doRoll(S, st, a, b, target, opts)
+      return st
+    }
+    case 'plus2': {
+      // 맨얼굴 특기: 상대의 판정에 +2 (장면당 1회)
+      if (a.t !== 'check' || !canUse(S, st, by, n, 'plus2Other')) return null
+      const t = action.target
+      if (t === by || a.rollers[t]?.state !== 'wait' || a.plus2[t]) return null
+      spend(S, st, by, n)
+      a.plus2[t] = by
       return st
     }
     case 'setSix': {
@@ -627,12 +837,20 @@ export function reduce(S, prev, action, roster) {
     // 개인 입력: 내용은 각자 기기에 두고, 방송 한마디처럼 공유가 필요한 것만 올린다.
     case 'inputDone': {
       if (a.t !== 'input' || !st.chars[by]) return null
+      const W = writersOf(S, st, b)
+      if (!W.includes(by)) return null
       a.done[by] = true
       if (b.shared) {
         const text = clean(action.text) || b.default
         st.broadcast[by] = text
       }
-      if (Object.keys(st.chars).every((id) => a.done[id])) return finish()
+      if (b.store) {
+        // 함께 남기는 글: 대본·엔딩에서 {in.키}로 쓴다. writer가 있으면 그 캐릭터 이름으로 저장
+        const text = clean(action.text, b.max) || (b.optional ? '' : subst(S, st, b.defaultFor?.[by] ?? b.default ?? ''))
+        st.inputs[b.key] ??= {}
+        st.inputs[b.key][b.writer ?? by] = text
+      }
+      if (W.every((id) => a.done[id])) return finish()
       return st
     }
     case 'forceInput': {
@@ -674,11 +892,22 @@ export function reduce(S, prev, action, roster) {
     case 'confessTry': {
       if (a.t !== 'confess' || !st.chars[by] || st.chars[by].confessed || a.decided[by]) return null
       if (a.first && by !== a.first && !a.decided[a.first]) return null
-      const { t, parts } = confessTarget(S, st, a, by)
       const c = charOf(S, by, n)
+      if (action.mode === 'autoStat') {
+        // 가면 특기(예: 목소리 판정 자동 성공)로 고백 판정을 건너뛴다
+        const ab = abilityOf(S, st, by, n)
+        if (!ab || ab.effect !== 'autoStat' || ab.stat !== S.confession.stat || abilityLeft(S, st, by, n) <= 0) return null
+        spend(S, st, by, n)
+        a.decided[by] = 'ok'
+        a.rolls[by] = { auto: true, ok: true, parts: [`「${ab.name}」 자동 성공`] }
+        pushLog(S, st, { kind: 'roll', char: by, roll: a.rolls[by], confess: true })
+        confessSuccess(S, st, a, by)
+        return st
+      }
+      const { t, parts } = confessTarget(S, st, a, by)
       const stat = c.stats[S.confession.stat]
       let mod = stat
-      const p = [`용기 ${stat}`, ...parts]
+      const p = [`${S.stats.find((x) => x.id === S.confession.stat)?.name ?? '용기'} ${stat}`, ...parts]
       if (st.chars[by].statuses.tired) {
         mod -= 1
         p.push('지침 −1')
@@ -701,6 +930,12 @@ export function reduce(S, prev, action, roster) {
         st.chars[by].statuses.half = true
         pushLog(S, st, { kind: 'read', text: `${charName(S, by)}의 말은 절반만 나왔다.` })
       }
+      return st
+    }
+    case 'confessNpc': {
+      if (a.t !== 'confess' || !isNpc(st, by) || st.chars[by].confessed || a.decided[by]) return null
+      a.decided[by] = 'auto'
+      confessSuccess(S, st, a, by)
       return st
     }
     case 'confessSkip': {
@@ -733,6 +968,29 @@ export function reduce(S, prev, action, roster) {
       if (ids !== 'all' && !ids.length) return null
       st.final.designate = ids !== 'all' && ids.length === Object.keys(st.chars).length ? 'all' : ids
       pushLog(S, st, { kind: 'choice', char: writer, text: st.final.designate === 'all' ? `답안: ${S.answerAll}` : `답안: ${ids.map((id) => charName(S, id)).join(', ')}` })
+      return finish()
+    }
+    // 각자 고르는 질문(poll): 모두 고르면 정리. agree면 답이 갈릴 때 한 번 더, 그래도 갈리면 split.
+    case 'pollVote': {
+      if (a.t !== 'poll' || !st.chars[by] || a.votes[by]) return null
+      if (!b.options.some((o) => o.id === action.opt)) return null
+      a.votes[by] = action.opt
+      const ids = Object.keys(st.chars)
+      if (!ids.every((id) => a.votes[id])) return st
+      const vals = ids.map((id) => a.votes[id])
+      const same = vals.every((v) => v === vals[0])
+      st.flags.polls ??= {}
+      if (b.agree && !same && !a.round2) {
+        a.round2 = true
+        a.votes = {}
+        pushLog(S, st, { kind: 'guide', text: b.againText ?? '답이 갈렸습니다. 한 번 더 상의한 뒤 다시 고릅니다.' })
+        return st
+      }
+      const label = (v) => b.options.find((o) => o.id === v)?.label ?? v
+      st.flags.polls[b.id] = { answers: { ...a.votes }, result: same ? vals[0] : null, split: !same }
+      if (b.leaveOpt) st.flags.leaver = ids.find((id) => a.votes[id] === b.leaveOpt) ?? b.leaveDefault ?? null
+      if (b.private) pushLog(S, st, { kind: 'guide', text: b.doneText ?? '모두 골랐습니다. 서로의 답은 엔딩에서 알게 됩니다.' })
+      else pushLog(S, st, { kind: 'choice', text: same ? `${b.resultLabel ?? '결정'}: ${label(vals[0])}` : `${b.resultLabel ?? '결정'}: 끝내 갈렸습니다 (${ids.map((id) => `${charName(S, id)} ${label(a.votes[id])}`).join(' · ')})` })
       return finish()
     }
     case 'vote': {
@@ -770,8 +1028,8 @@ export function reduce(S, prev, action, roster) {
 
 // ───────── 입력 정리 ─────────
 const BAD = ['씨발', '시발', 'ㅅㅂ', '병신', 'ㅂㅅ', '개새', '좆', '존나', '미친놈', '미친년', '꺼져', '엿먹']
-export function clean(text) {
-  let t = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_INPUT)
+export function clean(text, max = MAX_INPUT) {
+  let t = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   for (const w of BAD) t = t.split(w).join('○'.repeat(w.length))
   return t
 }
@@ -781,14 +1039,17 @@ export const hasCrisis = (...texts) => texts.some((t) => CRISIS.some((w) => Stri
 // 엔딩 조립(모둠 화면)
 export function endingView(S, st) {
   const e = S.endings.find((x) => x.id === st.ended?.endingId)
-  const paras = (e?.paras ?? []).map((p) => subst(S, st, p))
+  // 문단은 글 또는 {if, text}(조건이 맞을 때만)
+  const paras = (e?.paras ?? []).filter((p) => typeof p === 'string' || cond(S, st, p.if)).map((p) => (typeof p === 'string' ? subst(S, st, p) : { text: subst(S, st, p.text), style: p.style }))
+  // 엔딩 뒤에 덧붙는 문단(예: 숨김 지표에 따른 마지막 문단)
+  if (!e?.noTail) for (const t of S.endingTails ?? []) if (cond(S, st, t.if)) paras.push(subst(S, st, t.text))
   const world = []
-  const W = S.world
-  for (const place of st.flags.unsolved ?? []) world.push(subst(S, st, W.unsolved, { place }))
+  const W = S.world ?? {}
+  if (W.unsolved) for (const place of st.flags.unsolved ?? []) world.push(subst(S, st, W.unsolved, { place }))
   const sent = (st.flags.broadcastSent ?? []).map((id) => st.broadcast?.[id]).filter(Boolean)
   if (sent.length) world.push({ broadcast: sent, text: W.broadcast, tail: W.broadcastTail })
   if (st.flags.scoreReceiver) world.push(subst(S, st, W.score))
-  const light = W.light.find((x) => st.meters.light >= x.range[0] && st.meters.light <= x.range[1])?.text
+  const light = (W.light ?? []).find((x) => st.meters.light >= x.range[0] && st.meters.light <= x.range[1])?.text
   const carry = Object.keys(st.chars).map((id) => st.carry?.[id] ?? null)
   return { ending: e, paras, world, light, carry }
 }

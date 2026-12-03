@@ -30,7 +30,8 @@ export async function createTrpgRoom({ scenarioId, playerCount, name, uid }) {
 // 관리자 테스트 방 — 가상의 모둠원으로 자리를 모두 채우고 바로 이야기를 시작한다.
 // 관리자는 화면 위 전환 막대로 아무 캐릭터나 되어 볼 수 있고, 자리마다 새 탭으로 열 수도 있다(실시간 동기화).
 export async function createTestRoom({ scenarioId, S, playerCount, uid }) {
-  const chars = activeChars(S, playerCount)
+  // 1인 플레이처럼 사람보다 캐릭터가 많으면 앞에서부터 사람 수만큼만 자리를 채운다(나머지는 대본이 움직임)
+  const chars = activeChars(S, playerCount).slice(0, playerCount)
   for (let i = 0; i < 5; i++) {
     const code = randomCode()
     const snap = await get(roomRef(code, 'meta'))

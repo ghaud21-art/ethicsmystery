@@ -7,6 +7,7 @@ import { exportElementAsImage } from '../utils/html2canvasExport.js'
 import {
   activeChars, charOf, charName, deciderOf, abilityOf, abilityLeft, canUse, getBeat, norm, rollMods, confessTarget,
   endingView, clean, hasCrisis, MAX_INPUT, epilogueMediaFor, subst, fillPro, fillPrologue, hasPrologue, proText,
+  chooserOf, writersOf, isNpc, humansOf,
 } from './engine.js'
 import { useTrpgRoom, claimChar, startTrpg, dispatch, usePrivate, finishRoom, deleteRoom } from './store.js'
 import PrologueReader from './PrologueReader.jsx'
@@ -37,7 +38,7 @@ export function TrpgMedia({ S, id, big }) {
 function Meters({ S, st }) {
   return (
     <div className="trpg-meters">
-      {S.meters.map((m) => (
+      {S.meters.filter((m) => !m.hidden).map((m) => (
         <div key={m.id} className={`trpg-meter m-${m.id}`} title={m.desc}>
           <Icon d={meterIcon[m.id]} />
           <span className="trpg-meter-name">{m.name}</span>
@@ -81,7 +82,7 @@ function PublicCard({ S, c, taken, mine, onPick, disabled, n }) {
         <div className="trpg-stats">
           {S.stats.map((s) => <span key={s.id}>{s.name} <b>{c.stats[s.id]}</b></span>)}
         </div>
-        <div className="dim" style={{ fontSize: 11.5 }}>이끄는 장면: {sceneLeadName(S, c, n)} · {c.fit}</div>
+        <div className="dim" style={{ fontSize: 11.5 }}>{S.cardLeads === false ? c.fit : `이끄는 장면: ${sceneLeadName(S, c, n)} · ${c.fit}`}</div>
         <div className="dim" style={{ fontSize: 11, fontStyle: 'italic' }}>이 캐릭터에게는 아직 말하지 않은 것이 있습니다.</div>
         {onPick && <button className="primary" disabled={disabled} onClick={onPick} style={{ marginTop: 6 }}>{mine ? '선택됨' : '이 캐릭터로 하기'}</button>}
       </div>
@@ -89,13 +90,14 @@ function PublicCard({ S, c, taken, mine, onPick, disabled, n }) {
   )
 }
 function sceneLeadName(S, c, n) {
-  const scenes = S.scenes.filter((sc, i) => deciderOf(S, i, n) === c.id).map((sc) => (sc.id === 'final' ? '마지막 답안' : sc.place ?? '프롤로그'))
+  const scenes = S.scenes.filter((sc, i) => deciderOf(S, i, n) === c.id).map((sc) => sc.tab ?? (sc.id === 'final' ? '마지막 답안' : sc.place ?? '프롤로그'))
   return scenes.join(', ') || c.leads
 }
 
 function SecretSheet({ S, id, n, st, pro }) {
   const c = charOf(S, id, n)
   const P = st?.pro ?? pro ?? {}
+  const SL = S.sheetLabels ?? {}
   const ab = st ? abilityOf(S, st, id, n) : null
   const left = st ? abilityLeft(S, st, id, n) : null
   const cs = st?.chars?.[id]
@@ -104,13 +106,14 @@ function SecretSheet({ S, id, n, st, pro }) {
       <TrpgMedia S={S} id={c.sheetMedia} />
       <div className="kicker">비밀 시트 · 나만 봅니다</div>
       <h2 className="trpg-sheet-name">{c.name} <span className="dim">“{c.catchphrase}”</span></h2>
-      <p className="trpg-sheet-p"><b>겉모습</b> {c.look}</p>
+      <p className="trpg-sheet-p"><b>{SL.look ?? '겉모습'}</b> {fillPro(S, n, P, c.look)}</p>
       <div className="trpg-stats">{S.stats.map((s) => <span key={s.id}>{s.name}({s.desc}) <b>{c.stats[s.id]}</b></span>)}</div>
-      <p className="trpg-sheet-p"><b>4시 27분, 당신은</b> {c.at427}</p>
-      <p className="trpg-sheet-p"><b>숨은 사정</b> {c.hidden}</p>
-      <p className="trpg-sheet-p"><b>내일이 오면 / 말하면 잃는 것</b> {c.lose}</p>
-      <p className="trpg-sheet-p"><b>끝까지 지키고 싶은 것</b> {c.keep} · <b>협력하고 싶은 이유</b> {c.coop}</p>
-      <p className="trpg-sheet-p"><b>당신이 본 것</b> {c.saw}</p>
+      {c.at427 && <p className="trpg-sheet-p"><b>{SL.at427 ?? '4시 27분, 당신은'}</b> {fillPro(S, n, P, c.at427)}</p>}
+      {c.hidden && <p className="trpg-sheet-p"><b>{SL.hidden ?? '숨은 사정'}</b> {fillPro(S, n, P, c.hidden)}</p>}
+      {c.lose && <p className="trpg-sheet-p"><b>{SL.lose ?? '내일이 오면 / 말하면 잃는 것'}</b> {c.lose}</p>}
+      {SL.keep && c.keep ? <p className="trpg-sheet-p"><b>{SL.keep}</b> {c.keep}</p> : c.keep && <p className="trpg-sheet-p"><b>끝까지 지키고 싶은 것</b> {c.keep} · <b>협력하고 싶은 이유</b> {c.coop}</p>}
+      {SL.keep && c.coop && <p className="trpg-sheet-p"><b>{SL.coop ?? '협력하고 싶은 이유'}</b> {c.coop}</p>}
+      {c.saw && <p className="trpg-sheet-p"><b>{SL.saw ?? '당신이 본 것'}</b> {fillPro(S, n, P, c.saw)}</p>}
       <div className="trpg-abilities">
         <div className={!cs?.confessed ? 'on' : 'off'}><b>가면 특기 「{c.mask.name}」</b> {c.mask.text}{!cs?.confessed && st && left !== Infinity ? ` (남은 횟수 ${left})` : ''}</div>
         {c.faceChoice ? (
@@ -119,14 +122,16 @@ function SecretSheet({ S, id, n, st, pro }) {
           <div className={cs?.confessed ? 'on' : 'off'}><b>맨얼굴 특기 「{c.face.name}」</b> {c.face.text}{cs?.confessed && ab && left !== Infinity ? ` (남은 횟수 ${left})` : ''}</div>
         )}
       </div>
-      <p className="trpg-sheet-p dim"><b>고백한다면</b> “{fillPro(S, n, P, c.confessLine)}”</p>
+      {c.confessLine && <p className="trpg-sheet-p dim"><b>고백한다면</b> “{fillPro(S, n, P, c.confessLine)}”</p>}
       {cs && Object.keys(cs.statuses ?? {}).length > 0 && (
         <p className="trpg-sheet-p">상태: {Object.keys(cs.statuses).map((k) => `${S.statuses[k]?.name}(${S.statuses[k]?.desc})`).join(', ')}</p>
       )}
       <div className="trpg-sheet-rules">
-        <div>판정: 주사위(d6) + 능력치 ≥ 목표값(보통 {S.dice.normal}, 어려움 {S.dice.hard}) · 유대 {S.dice.helpBond} 이상이면 다른 사람이 도와 +1</div>
-        <div>고백은 언제나 선택입니다. 아무도 재촉하지 않습니다. 고백하면 가면 특기를 잃고 맨얼굴 특기를 얻습니다.</div>
-        <div>공동 목표: {S.commonGoal}</div>
+        {S.sheetRules ? S.sheetRules.map((r, i) => <div key={i}>{r}</div>) : <>
+          <div>판정: 주사위(d6) + 능력치 ≥ 목표값(보통 {S.dice.normal}, 어려움 {S.dice.hard}) · 유대 {S.dice.helpBond} 이상이면 다른 사람이 도와 +1</div>
+          <div>고백은 언제나 선택입니다. 아무도 재촉하지 않습니다. 고백하면 가면 특기를 잃고 맨얼굴 특기를 얻습니다.</div>
+        </>}
+        {S.commonGoal && <div>공동 목표: {S.commonGoal}</div>}
       </div>
       <p className="trpg-secret-foot">{S.secretFooter}</p>
     </div>
@@ -136,7 +141,7 @@ function SecretSheet({ S, id, n, st, pro }) {
 // ───────── 대본 ─────────
 function ScriptLog({ S, st, room, mode, sceneIdx, me }) {
   const players = room.players ?? {}
-  const order = activeChars(S, st.n).map((c) => c.id)
+  const order = activeChars(S, st.n).map((c) => c.id).filter((id) => !isNpc(st, id))
   const readerOf = (i) => {
     const cid = order[i % order.length]
     const p = Object.values(players).find((x) => x.charId === cid)
@@ -156,8 +161,8 @@ function ScriptLog({ S, st, room, mode, sceneIdx, me }) {
             return <h2 key={l.id} className="trpg-scene-title">{l.text}</h2>
           case 'read':
             return (
-              <p key={l.id} className={`trpg-read ${l.confession ? 'confession' : ''}`}>
-                <span className="trpg-reader">{readerOf(l.readerIdx ?? 0)} 낭독</span>
+              <p key={l.id} className={`trpg-read ${l.confession ? 'confession' : ''} ${l.style === 'broadcast' ? 'broadcast' : l.style === 'radio' ? 'broadcast radio' : ''}`}>
+                <span className="trpg-reader">{l.style === 'broadcast' ? '방송' : l.style === 'radio' ? '수신' : `${readerOf(l.readerIdx ?? 0)} 낭독`}</span>
                 {l.text}
               </p>
             )
@@ -234,7 +239,7 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
   }
   if (!a) return null
   const b = getBeat(S, a.path)
-  const decider = !b.decider || b.decider === 'scene' ? deciderOf(S, st.sceneIdx, n) : b.decider
+  const decider = chooserOf(S, st, b)
   const nameOf = (id) => charName(S, id)
   const others = ids.filter((id) => id !== me)
 
@@ -242,7 +247,7 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
   switch (a.t) {
     case 'pause':
     case 'sceneEnd':
-      body = <button className="primary" disabled={busy} onClick={() => act({ type: 'continue' })}>{a.t === 'sceneEnd' ? '다음 장소로 →' : b.label ?? '계속 →'}</button>
+      body = <button className="primary" disabled={busy} onClick={() => act({ type: 'continue' })}>{a.t === 'sceneEnd' ? S.labels?.sceneEnd ?? '다음 장소로 →' : b.label ?? '계속 →'}</button>
       break
     case 'choice': {
       const iDecide = decider === me || !st.chars[decider]
@@ -308,6 +313,12 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
                     <>
                       <button className="primary" disabled={busy} onClick={() => act({ type: 'roll' })}>주사위 굴리기</button>
                       {b.investigate && canUse(S, st, me, n, 'autoInvestigate') && <button disabled={busy} onClick={() => act({ type: 'roll', mode: 'auto' })}>「정답은 이거야」 자동 성공</button>}
+                      {(() => {
+                        const ab = abilityOf(S, st, me, n)
+                        const stats = Array.isArray(b.stat) ? b.stat : [b.stat]
+                        return ab?.effect === 'autoStat' && stats.includes(ab.stat) && abilityLeft(S, st, me, n) > 0
+                          ? <button disabled={busy} onClick={() => act({ type: 'roll', mode: 'autoStat' })}>「{ab.name}」 굴리지 않고 성공 ({abilityLeft(S, st, me, n)}회)</button> : null
+                      })()}
                       {canUse(S, st, me, n, 'borrowStat') && (
                         <select defaultValue="" disabled={busy} onChange={(e) => e.target.value && act({ type: 'roll', mode: 'borrow', from: e.target.value })}>
                           <option value="">「나도 그거」 능력치 빌리기…</option>
@@ -316,8 +327,11 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
                       )}
                     </>
                   )}
-                  {r.state === 'wait' && id !== me && st.chars[me] && st.meters.bond >= S.dice.helpBond && (
+                  {r.state === 'wait' && id !== me && st.chars[me] && !isNpc(st, id) && st.meters.bond >= S.dice.helpBond && (
                     <button disabled={busy} onClick={() => act({ type: 'help', target: id })}>{(a.help[id] ?? []).includes(me) ? '도움 취소' : '도와주기 +1'}</button>
+                  )}
+                  {r.state === 'wait' && id !== me && !a.plus2?.[id] && canUse(S, st, me, n, 'plus2Other') && (
+                    <button disabled={busy} onClick={() => act({ type: 'plus2', target: id })}>「{abilityOf(S, st, me, n)?.name}」 +2 주기</button>
                   )}
                   {r.state === 'wait' && id !== me && canUse(S, st, me, n, 'proxyRoll') && (
                     <button disabled={busy} onClick={() => act({ type: 'roll', target: id, mode: 'proxy' })}>「괜찮아, 내가 할게」 대신 굴리기</button>
@@ -335,7 +349,7 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
               </div>
             ))}
           </div>
-          {st.meters.bond >= S.dice.helpBond && rs.some(([, r]) => r.state === 'wait') && <p className="dim" style={{ fontSize: 11.5 }}>유대가 {S.dice.helpBond} 이상이라 다른 사람을 도울 수 있어요(+1).</p>}
+          {S.dice.helpBond > 0 && st.meters.bond >= S.dice.helpBond && rs.some(([, r]) => r.state === 'wait') && <p className="dim" style={{ fontSize: 11.5 }}>{S.meters.find((m) => m.id === 'bond')?.name ?? '유대'}가 {S.dice.helpBond} 이상이라 다른 사람을 도울 수 있어요(+1).</p>}
           {allDone && <button className="primary" disabled={busy} onClick={() => act({ type: 'resolve' })} style={{ marginTop: 8 }}>결과 확정 →</button>}
           {myR?.state === 'wait' && st.chars[me]?.statuses?.tired && <p className="dim" style={{ fontSize: 11.5 }}>지침 상태라 −1이 붙습니다.</p>}
         </>
@@ -344,21 +358,28 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
     }
     case 'input': {
       const done = a.done[me]
+      const W = writersOf(S, st, b)
+      const max = b.max ?? MAX_INPUT
+      const iWrite = W.includes(me)
       body = (
         <>
-          <p className="trpg-ask">✍ {b.prompt}</p>
-          <p className="dim" style={{ fontSize: 12 }}>{b.shared ? '선택에 따라 방송될 수 있어요.' : '자기 화면에만 적습니다. 이 글은 내 기기에만 저장되고, 마지막 에필로그에 나옵니다.'} ({MAX_INPUT}자 이내)</p>
-          {!done && st.chars[me] ? (
-            <div className="row" style={{ gap: 6 }}>
-              <input maxLength={MAX_INPUT} value={text} placeholder={b.placeholder} onChange={(e) => setText(e.target.value)} style={{ flex: 1 }} />
-              <button className="primary" disabled={busy} onClick={() => {
-                const v = clean(text) || b.default
+          <p className="trpg-ask">✍ {subst(S, st, b.prompt)}</p>
+          {b.guide && <p className="trpg-guide-inline">{subst(S, st, b.guide)}</p>}
+          <p className="dim" style={{ fontSize: 12 }}>{b.note ?? (b.shared ? '선택에 따라 방송될 수 있어요.' : b.store ? '이 글은 이야기 속에 다시 나옵니다.' : '자기 화면에만 적습니다. 이 글은 내 기기에만 저장되고, 마지막 에필로그에 나옵니다.')} ({max}자 이내{b.optional ? ' · 비워 두어도 됩니다' : ''})</p>
+          {!iWrite ? <p className="dim">{W.map(nameOf).join(', ')}이(가) 쓰는 중…</p> : !done && st.chars[me] ? (
+            <div className={max > 60 ? 'col' : 'row'} style={{ gap: 6 }}>
+              {max > 60
+                ? <textarea maxLength={max} rows={5} value={text} placeholder={b.placeholder} onChange={(e) => setText(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
+                : <input maxLength={max} value={text} placeholder={b.placeholder} onChange={(e) => setText(e.target.value)} style={{ flex: 1 }} />}
+              {max > 60 && <span className="dim" style={{ fontSize: 11, alignSelf: 'flex-end' }}>{text.length}/{max}</span>}
+              <button className="primary" disabled={busy} style={max > 60 ? { alignSelf: 'flex-end' } : undefined} onClick={() => {
+                const v = clean(text, max) || (b.optional ? '' : subst(S, st, b.defaultFor?.[me] ?? b.default ?? ''))
                 savePriv({ [b.key]: v })
-                act({ type: 'inputDone', text: b.shared ? v : undefined })
-              }}>적었어요</button>
+                act({ type: 'inputDone', text: b.shared || b.store ? v : undefined })
+              }}>{b.optional && !text.trim() ? '쓰지 않고 넘기기' : '적었어요'}</button>
             </div>
-          ) : <p className="dim">적었습니다. 다른 사람을 기다리는 중… ({Object.keys(a.done).length}/{ids.length})</p>}
-          {Object.keys(a.done).length >= ids.length - 1 && Object.keys(a.done).length < ids.length && (
+          ) : <p className="dim">적었습니다. 다른 사람을 기다리는 중… ({Object.keys(a.done).length}/{W.length})</p>}
+          {W.length > 1 && Object.keys(a.done).length >= W.length - 1 && Object.keys(a.done).length < W.length && (
             <button style={{ fontSize: 12, marginTop: 6 }} disabled={busy} onClick={() => act({ type: 'forceInput' })}>기다리지 않고 진행</button>
           )}
         </>
@@ -388,14 +409,19 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
       body = (
         <>
           <p className="trpg-ask">고백 기회 {a.roof ? '· 옥상' : ''}{a.mode === 'all' ? ' · 돌아가며 모두' : a.mode === 'first' ? ' · 먼저 말하기' : ''}</p>
-          <p className="dim" style={{ fontSize: 12.5 }}>말하고 싶은 사람만 시도합니다. 넘기는 것도 정당한 선택입니다. (용기 판정)</p>
+          <p className="dim" style={{ fontSize: 12.5 }}>{S.confession.panelNote ?? `말하고 싶은 사람만 시도합니다. 넘기는 것도 정당한 선택입니다. (${S.stats.find((x) => x.id === S.confession.stat)?.name} 판정)`}</p>
           {waitingFirst && <p className="dim" style={{ fontSize: 12 }}>{nameOf(a.first)}이(가) 먼저 말하기로 했습니다.</p>}
           {myState && !myState.confessed && !decided && (!waitingFirst || a.first === me) && (
             <div className="trpg-panel-inner">
-              <p style={{ margin: 0, fontSize: 13 }}>내 판정: 용기 {c.stats.courage}{a.boost[me] ? ` + ${nameOf(a.boost[me])}의 「진심인데」 2` : ''} vs {parts.join(' · ')} → <b>목표 {t}</b></p>
-              <p className="dim" style={{ margin: '4px 0', fontSize: 12 }}>예시 대사: “{c.confessLine}”</p>
+              <p style={{ margin: 0, fontSize: 13 }}>내 판정: {S.stats.find((x) => x.id === S.confession.stat)?.name} {c.stats[S.confession.stat]}{a.boost[me] ? ` + ${nameOf(a.boost[me])}의 「진심인데」 2` : ''} vs {parts.join(' · ')} → <b>목표 {t}</b></p>
+              {c.confessLine && <p className="dim" style={{ margin: '4px 0', fontSize: 12 }}>예시 대사: “{fillPro(S, n, st.pro, c.confessLine)}”</p>}
               <div className="row" style={{ gap: 6 }}>
                 <button className="primary" disabled={busy} onClick={() => act({ type: 'confessTry' })}>고백을 시도한다</button>
+                {(() => {
+                  const ab = abilityOf(S, st, me, n)
+                  return ab?.effect === 'autoStat' && ab.stat === S.confession.stat && abilityLeft(S, st, me, n) > 0
+                    ? <button disabled={busy} onClick={() => act({ type: 'confessTry', mode: 'autoStat' })}>「{ab.name}」 굴리지 않고 말하기</button> : null
+                })()}
                 <button disabled={busy} onClick={() => act({ type: 'confessSkip' })}>넘긴다{a.mode === 'all' ? ' (유대 −1)' : ''}</button>
               </div>
             </div>
@@ -422,7 +448,7 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
           )}
           <p className="dim" style={{ fontSize: 11.5, marginTop: 6 }}>아직 정하지 않은 사람: {undecided.map(nameOf).join(', ') || '없음'}</p>
           <button style={{ marginTop: 4 }} disabled={busy || (a.mode === 'all' && undecided.length > 0) || waitingFirst} onClick={() => act({ type: 'confessEnd' })}>
-            {a.roof ? '고백을 마치고 종 앞으로 →' : '이 장소를 떠난다 →'}
+            {b.endLabel ?? (a.roof ? '고백을 마치고 종 앞으로 →' : '이 장소를 떠난다 →')}
           </button>
         </>
       )
@@ -447,6 +473,23 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
               </div>
             </>
           ) : <p className="dim">{nameOf(decider)}이(가) 답안을 쓰는 중…</p>}
+        </>
+      )
+      break
+    }
+    case 'poll': {
+      const mine = a.votes?.[me]
+      const n2 = Object.keys(a.votes ?? {}).length
+      body = (
+        <>
+          <p className="trpg-ask">{subst(S, st, b.prompt)}</p>
+          {b.guide && <p className="dim" style={{ fontSize: 12 }}>{subst(S, st, b.guide)}</p>}
+          {a.round2 && <p className="dim" style={{ fontSize: 12 }}>두 번째로 고릅니다. 그래도 갈리면 갈린 채로 갑니다.</p>}
+          {!mine && st.chars[me] ? (
+            <div className="col" style={{ gap: 6 }}>
+              {b.options.map((o) => <button key={o.id} className="trpg-opt" disabled={busy} onClick={() => act({ type: 'pollVote', opt: o.id })}>{subst(S, st, o.label)}</button>)}
+            </div>
+          ) : <p className="dim">{mine ? `골랐습니다${b.private ? '' : `: ${b.options.find((o) => o.id === mine)?.label}`}. ` : ''}다른 사람을 기다리는 중… ({n2}/{ids.length})</p>}
         </>
       )
       break
@@ -534,7 +577,13 @@ function EndingView({ S, st, room, uid, me, code, mine, scenarioId, isScreen }) 
         <div className="kicker">엔딩</div>
         <h1 className="trpg-ending-title">〈{e?.title}〉</h1>
         <TrpgMedia S={S} id={e?.media} big={isScreen} />
-        {v.paras.map((p, i) => <p key={i} className="trpg-read">{p}</p>)}
+        {v.paras.map((p, i) => (typeof p === 'string' ? <p key={i} className="trpg-read">{p}</p> : (
+          <p key={i} className={`trpg-read ${p.style === 'broadcast' ? 'broadcast' : p.style === 'radio' ? 'broadcast radio' : ''}`}>
+            {p.style === 'broadcast' && <span className="trpg-reader">방송</span>}
+            {p.style === 'radio' && <span className="trpg-reader">수신</span>}
+            {p.text}
+          </p>
+        )))}
         {v.world.map((w, i) => (typeof w === 'string' ? <p key={i} className="trpg-read">{w}</p> : (
           <div key={i}>
             <p className="trpg-read">{w.text}</p>
@@ -542,7 +591,7 @@ function EndingView({ S, st, room, uid, me, code, mine, scenarioId, isScreen }) 
             <p className="trpg-read">{w.tail}</p>
           </div>
         )))}
-        {!isE5 && (
+        {!isE5 && S.world?.gateMedia && (
           <div className="trpg-gate">
             <TrpgMedia S={S} id={`${S.world.gateMedia}${st.meters.light >= 4 ? 'a' : st.meters.light >= 2 ? 'b' : 'c'}`} big={isScreen} />
             <p className="trpg-read"><b>{S.world.gateTitle}</b> {v.light}</p>
@@ -559,7 +608,8 @@ function EndingView({ S, st, room, uid, me, code, mine, scenarioId, isScreen }) 
 
 function templateParagraph(S, st, me) {
   const c = charOf(S, me, st.n)
-  const confessed = !!st.chars[me]?.confessed
+  // 스스로 고백했으면 0, 말하지 않았거나 들켰으면 1
+  const confessed = !!st.chars[me]?.confessed && !st.chars[me]?.exposed
   let p = c.epilogue[confessed ? 0 : 1]
   if (c.epilogueTail) p += ' ' + c.epilogueTail
   return subst(S, st, p)
@@ -621,19 +671,74 @@ function PersonalEpilogue({ S, st, me, mine, scenarioId, room, code, uid }) {
       <div ref={cardRef} className="trpg-epilogue">
         <TrpgMedia S={S} id={epilogueMediaFor(S, c)} />
         <div className="kicker">나만 보는 개인 에필로그</div>
-        <p className="trpg-ep-line"><b>{isE5 ? ep.headE5 : ep.head}</b></p>
-        <p className="trpg-ep-line">{ep.book.replace('{name}', name)}</p>
-        <p className="trpg-quote-line">「{priv.bookTitle ?? '아직 제목이 없는 책'}」</p>
-        <p className="trpg-ep-line">{ep.leave}</p>
-        <p className="trpg-quote-line">「{priv.leave ?? '말하지 않은 것 하나'}」</p>
-        <p className="trpg-ep-line">{ep.take}</p>
-        <p className="trpg-quote-line">「{priv.take ?? '말하지 않은 것 하나'}」</p>
-        <p className="trpg-ep-line">{aiState === 'loading' ? <span className="dim">당신의 3월을 쓰는 중…</span> : paragraph}</p>
-        <p className="trpg-ep-line"><b>{isE5 ? ep.endE5 : ep.end.replace('{name}', name)}</b></p>
-        {priv.futureLine && <p className="trpg-ep-line dim">1년 뒤의 나에게 — 「{priv.futureLine}」</p>}
+        <p className="trpg-ep-line"><b>{ep.heads?.[st.ended?.endingId] ?? ((isE5 && ep.headE5) || ep.head)}</b></p>
+        {ep.book && <>
+          <p className="trpg-ep-line">{ep.book.replace('{name}', name)}</p>
+          <p className="trpg-quote-line">「{priv.bookTitle ?? '아직 제목이 없는 책'}」</p>
+        </>}
+        {ep.leave && <>
+          <p className="trpg-ep-line">{ep.leave}</p>
+          <p className="trpg-quote-line">「{priv.leave ?? '말하지 않은 것 하나'}」</p>
+          <p className="trpg-ep-line">{ep.take}</p>
+          <p className="trpg-quote-line">「{priv.take ?? '말하지 않은 것 하나'}」</p>
+        </>}
+        <p className="trpg-ep-line">{aiState === 'loading' ? <span className="dim">{ep.loading ?? '당신의 3월을 쓰는 중…'}</span> : paragraph}</p>
+        <FinalLine S={S} st={st} me={me} />
+        <p className="trpg-ep-line"><b>{subst(S, st, ((isE5 && ep.endE5) || ep.end).replace('{name}', name))}</b></p>
+        {priv.futureLine && <p className="trpg-ep-line dim">{ep.futureLabel ?? '1년 뒤의 나에게'} — 「{priv.futureLine}」</p>}
       </div>
+      <PartnerPrologue S={S} st={st} code={code} />
       <Reflection S={S} st={st} me={me} mine={mine} cardRef={cardRef} scenarioId={scenarioId} room={room} code={code} uid={uid} paragraph={paragraph} />
     </>
+  )
+}
+
+// 마지막 질문에 내가 고른 답에 대한 한 줄 + 상대의 답(엔딩 뒤 개인 화면)
+function FinalLine({ S, st, me }) {
+  const F = S.epilogue?.finalLines
+  const poll = st.flags.polls?.[S.epilogue?.finalPoll]
+  if (!F || !poll) return null
+  const mineAns = poll.answers?.[me]
+  const kind = mineAns === 'both' || mineAns === 'none' || mineAns === 'me' ? mineAns : 'one'
+  const b = S.scenes.flatMap((sc) => sc.beats).find((x) => x.t === 'poll' && x.id === S.epilogue.finalPoll)
+  const label = (v) => b?.options.find((o) => o.id === v)?.label ?? v
+  const others = Object.entries(poll.answers ?? {}).filter(([id]) => id !== me)
+  return (
+    <div className="trpg-finalline">
+      <p className="trpg-ep-line dim" style={{ fontSize: 12 }}>마지막 질문에 내가 고른 답: 「{label(mineAns)}」</p>
+      <p className="trpg-ep-line">{F[kind]}</p>
+      {others.map(([id, v]) => <p key={id} className="trpg-ep-line dim" style={{ fontSize: 12.5 }}>{charName(S, id)}{isNpc(st, id) ? '(대본)' : ''}의 답: 「{label(v)}」</p>)}
+    </div>
+  )
+}
+
+// 1인 플레이: 엔딩 뒤 동반자의 개인 프롤로그를 읽을 수 있다(고른 것은 대본의 기본값)
+function PartnerPrologue({ S, st, code }) {
+  const [open, setOpen] = useState(null)
+  const npc = (st.npc ?? []).filter((id) => charOf(S, id, st.n)?.prologue?.pages?.length)
+  if (!npc.length) return null
+  if (open) {
+    return (
+      <div className="modal-overlay" onClick={() => setOpen(null)}>
+        <div className="modal-panel" style={{ maxHeight: '90vh', overflowY: 'auto', maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
+          <PrologueReader S={S} n={st.n} charId={open} code={code} readOnly data={{ answers: st.pro?.[open] ?? {}, done: true }} onClose={() => setOpen(null)} />
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="trpg-pro-start" style={{ marginTop: 14 }}>
+      <div style={{ flex: 1 }}>
+        <div className="kicker">{S.epilogue?.partnerKicker ?? '상대의 이야기'}</div>
+        {npc.map((id) => (
+          <div key={id}>
+            <strong className="trpg-pro-start-title">{charName(S, id)} — 〈{charOf(S, id, st.n).prologue.title}〉</strong>
+            <p className="dim" style={{ fontSize: 12.5, margin: '4px 0 8px' }}>{S.epilogue?.partnerNote ?? '함께한 사람이 같은 날들을 어떻게 지나왔는지 읽을 수 있습니다.'}</p>
+            <button className="primary" onClick={() => setOpen(id)}>읽기 →</button>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -671,7 +776,7 @@ function Reflection({ S, st, me, mine, cardRef, scenarioId, room, code, uid, par
       {S.reflectionPrompts.map((q, i) => (
         <label key={i} className="col" style={{ gap: 4 }}>
           <span className="dim" style={{ fontSize: 12.5, lineHeight: 1.6 }}>{q}</span>
-          {i === 3 && <span style={{ fontSize: 12.5 }}>내려놓고 싶은 것 「{priv.leave ?? '-'}」 · 지키고 싶은 것 「{priv.take ?? '-'}」</span>}
+          {i === 3 && priv.leave && <span style={{ fontSize: 12.5 }}>내려놓고 싶은 것 「{priv.leave ?? '-'}」 · 지키고 싶은 것 「{priv.take ?? '-'}」</span>}
           <textarea rows={2} value={answers[i] ?? ''} onChange={(e) => savePriv({ reflection: { ...answers, [i]: e.target.value } })} />
         </label>
       ))}
@@ -684,7 +789,7 @@ function Reflection({ S, st, me, mine, cardRef, scenarioId, room, code, uid, par
         <button disabled={busy || priv.submitted || !!room.meta?.test} onClick={submit}>{room.meta?.test ? '테스트 방은 제출되지 않아요' : priv.submitted ? '제출함' : '성찰을 선생님께 제출'}</button>
       </div>
       <p className="dim" style={{ fontSize: 11.5, margin: 0 }}>
-        제출하면 성찰 답과 1년 뒤의 나에게 한 줄이 선생님께 전달됩니다. 옥상에서 쓴 글과 에필로그는 '선생님께 보여 준다'를 골랐을 때만 함께 갑니다.
+        {S.submitNote ?? "제출하면 성찰 답과 1년 뒤의 나에게 한 줄이 선생님께 전달됩니다. 옥상에서 쓴 글과 에필로그는 '선생님께 보여 준다'를 골랐을 때만 함께 갑니다."}
       </p>
       {msg && <p style={{ fontSize: 12, margin: 0 }}>{msg}</p>}
     </div>
@@ -764,7 +869,7 @@ function Lobby({ S, room, uid, code, me: meOverride, testBar }) {
                 <div className="kicker">개인 프롤로그 · 혼자 읽는 이야기</div>
                 <strong className="trpg-pro-start-title">{charName(S, myChar)} — 〈{charOf(S, myChar, n).prologue?.title ?? '4시 27분'}〉</strong>
                 <p className="dim" style={{ fontSize: 12.5, margin: '4px 0 8px' }}>
-                  {myPro.done ? '다 읽었어요. 다시 펼쳐 볼 수 있어요. 다른 사람들이 다 읽으면 이야기가 시작됩니다.' : '본편 전에, 이 캐릭터의 오늘까지를 내 화면에서 한 장씩 넘기며 읽습니다(약 8분). 중간에 고르고 쓰는 것이 본편과 엔딩에 다시 나옵니다.'}
+                  {myPro.done ? '다 읽었어요. 다시 펼쳐 볼 수 있어요. 다른 사람들이 다 읽으면 이야기가 시작됩니다.' : `본편 전에, 이 캐릭터의 오늘까지를 내 화면에서 한 장씩 넘기며 읽습니다(약 ${S.prologueMinutes ?? 8}분). 중간에 고르고 쓰는 것이 본편과 엔딩에 다시 나옵니다.`}
                 </p>
                 <button className="primary" onClick={() => setReading(true)}>{myPro.done ? '프롤로그 다시 보기' : myPro.page ? '이어 읽기 →' : '프롤로그 읽기 →'}</button>
               </div>
@@ -783,7 +888,7 @@ function Lobby({ S, room, uid, code, me: meOverride, testBar }) {
             ) : <p className="dim" style={{ fontSize: 12 }}>캐릭터를 한 번 바꿨습니다.</p>)}
           </div>
         </>
-      ) : <p className="dim">캐릭터 카드를 보고 한 명을 고르세요. 한 캐릭터는 한 사람만 고를 수 있어요(먼저 고른 사람 우선). 비밀은 고른 뒤 내 화면에만 열립니다.</p>}
+      ) : <p className="dim">{chars.length > n ? `${n}인 플레이: 한 명을 고르면 나머지 캐릭터는 대본이 움직입니다. ` : ''}캐릭터 카드를 보고 한 명을 고르세요. 한 캐릭터는 한 사람만 고를 수 있어요(먼저 고른 사람 우선). 비밀은 고른 뒤 내 화면에만 열립니다.</p>}
       {err && <p style={{ color: 'var(--blood-light)', fontSize: 12 }}>{err}</p>}
       {!isTest && (
         <div className="trpg-cards">
@@ -865,7 +970,7 @@ export default function TrpgRoomPage() {
       {!isScreen && me && <MyStrip S={S} st={st} me={me} />}
       <div className="trpg-scene-tabs">
         {S.scenes.map((sc, i) => i <= st.sceneIdx && (
-          <button key={sc.id} className={i === scene ? 'on' : ''} onClick={() => setViewScene(i === st.sceneIdx ? null : i)}>{sc.place ?? (sc.id === 'final' ? '종' : '프롤로그')}</button>
+          <button key={sc.id} className={i === scene ? 'on' : ''} onClick={() => setViewScene(i === st.sceneIdx ? null : i)}>{sc.tab ?? sc.place ?? (sc.id === 'final' ? '종' : '프롤로그')}</button>
         ))}
       </div>
       <ScriptLog S={S} st={st} room={room} mode={isScreen ? 'screen' : 'player'} sceneIdx={scene} me={me} />
@@ -925,14 +1030,16 @@ function waitingOn(S, room, id) {
   const a = st.active
   if (st.pending) return st.pending.by === id
   if (!a) return false
-  if (a.t === 'input' || a.t === 'finalInput') return !a.done?.[id]
+  if (isNpc(st, id)) return false
+  if (a.t === 'input') return writersOf(S, st, getBeat(S, a.path)).includes(id) && !a.done?.[id]
+  if (a.t === 'finalInput') return !a.done?.[id]
+  if (a.t === 'poll') return !a.votes?.[id]
   if (a.t === 'vote') return !a.votes?.[id]
   if (a.t === 'check') return a.rollers?.[id]?.state === 'wait'
   if (a.t === 'confess') return !a.decided?.[id] && !st.chars[id]?.confessed
   if (a.t === 'choice' || a.t === 'designate') {
     const b = getBeat(S, a.path)
-    const dec = !b.decider || b.decider === 'scene' ? deciderOf(S, st.sceneIdx, st.n) : b.decider
-    return dec === id
+    return chooserOf(S, st, b) === id
   }
   return false
 }
@@ -993,7 +1100,7 @@ function ScreenStatus({ S, st }) {
   if (st.pending) return <p className="trpg-guide">{charName(S, st.pending.by)}이(가) 불빛을 지킬지 정하는 중…</p>
   if (!a) return null
   const b = getBeat(S, a.path)
-  const decider = !b.decider || b.decider === 'scene' ? deciderOf(S, st.sceneIdx, st.n) : b.decider
+  const decider = chooserOf(S, st, b)
   const text = {
     pause: b.label ?? '계속하려면 아무나 다음을 누르세요',
     sceneEnd: '다음 장소로 갈 준비가 되면 누구든 눌러 주세요',
@@ -1004,6 +1111,7 @@ function ScreenStatus({ S, st }) {
     confess: '고백 기회 — 말하고 싶은 사람만. 아무도 재촉하지 않습니다.',
     designate: `답안 작성자 ${charName(S, decider)} — ${b.prompt}`,
     vote: '비밀 투표 중',
+    poll: `각자 자기 화면에서 고릅니다 — ${b.prompt}`,
     finalInput: '역할 카드를 내려놓고, 나로서 적습니다',
   }[a.t]
   return (

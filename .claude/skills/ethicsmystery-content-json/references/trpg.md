@@ -1,6 +1,6 @@
 # TRPG (`contentType: "trpg"`, `schemaVersion: "trpg-1.0"`)
 
-5~7인 모둠 탁상 역할극. 각자 캐릭터 1명을 맡아 대본을 돌아가며 낭독하고, 결정권자의 선택·주사위 판정·고백으로 이야기가 갈린다.
+5~7인 모둠 탁상 역할극(1~2인 시나리오도 가능 — 아래 '1~2인 시나리오'). 각자 캐릭터 1명을 맡아 대본을 돌아가며 낭독하고, 결정권자의 선택·주사위 판정·고백으로 이야기가 갈린다.
 엔진: `src/trpg/engine.js` (순수 reducer), 동기화: `src/trpg/store.js` (RTDB `mysteryRooms/{code}`, `meta.kind='trpg'`).
 견본: `public/scenarios/trpg_school_01.json` — 생성 스크립트 `examples/trpg_school.py` (헬퍼 R/G/M/FX/CHECK/CHOICE/OPT/CONFESS). **새 시나리오는 이 스크립트를 복사해 내용만 바꾸는 것이 가장 안전하다.**
 
@@ -65,9 +65,27 @@
 ## 엔딩
 `{id, title, media, when:{…}, paras[]}` — 순서대로 검사. 견본: E5 `{vote:"no"}` → E4 고백 비율 low → E3 지목 틀림 → E1 [우리 모두]+전원 고백 → E2 [우리 모두]. 고백 비율: 전원 `all`, 과반 `half`, 그 외 `low`.
 
+## 1~2인 시나리오 (견본 `public/scenarios/trpg_broadcast_01.json`, 생성 `examples/trpg_broadcast.py`)
+《백 번째 방송》이 쓰는 확장. 위의 모둠형 필드와 섞어 써도 된다.
+- **동반자(npc)**: `supportedPlayerCounts:[1,2]`, 캐릭터 `minPlayers:1`. 사람이 맡지 않은 캐릭터는 `st.npc`가 되어 대본 규칙으로 움직인다.
+  - choice/poll에 `npc:[{if:{…}, opt:'A'}, {opt:'B'}]` (위에서부터 처음 맞는 것, poll은 `opt:'$follow'`로 사람의 답을 따름). 규칙이 없으면 동반자 몫의 선택을 사람이 대신 고른다.
+  - check의 `who:'char:ID'`가 동반자면 자동으로 굴린다. input은 `npcText:{id:'…'}`. 고백은 최상위 `npcConfess`(조건식)가 맞으면 동반자가 고백한다.
+  - 엔딩 뒤 동반자의 개인 프롤로그를 읽기 전용으로 연다(`epilogue.partnerKicker`, `partnerNote`).
+- **조건식 확장**(`engine.js` `cond`): `m:{지표:[최소,최대]}`, `eq:[flag,값]`, `not/any/all`, `n`(인원), `npc:'id'|true|false`, `self:'id'|'all'|'$me'`(스스로 고백), `known:'id'|'all'`(고백 또는 들킴), `humanSelf:true`, `input:'키'`(그 글이 있을 때), `poll:[id,답]`, `split:id`, `final:[id,답]`(모두 그 답), `mutual:id`(서로를 지목), `flag`, `pro:[id,key,값]`, `has`.
+- **새 beat**: `read{style:'broadcast'|'radio'}`(방송 원고·수신 목소리 상자) · `poll{id, prompt, options, private?, agree?, leaveOpt?, leaveDefault?, npc?, note, doneText, againText, resultLabel}` — 각자 고르는 질문. `agree`면 갈릴 때 한 번 더, 그래도 갈리면 `split`. `leaveOpt`를 고른 사람이 `flags.leaver`. · `answerInputs{key, cats:[{id, kw:[낱말…], text}], other, intro("{name}·{q}"), style}` — 함께 남긴 글을 낱말로 분류해 답 문단을 붙인다.
+- **input 확장**: `store:true`(함께 남기는 글 → 대본·엔딩에서 `{in.키}` / `{in.키.캐릭터}`), `max`(60 넘으면 여러 줄), `writer:'id'`(그 캐릭터만 씀, 동반자면 사람이 대신), `optional`, `defaultFor`.
+- **check 확장**: `bonus:[{if, d, label}]`. 특기 effect `autoStat`(+`stat`: 그 능력치 판정·고백을 굴리지 않고 성공), `plus2Other`(상대 판정 +2).
+- **fx 확장**: `{expose:'id', text?}`(들킴 — 고백한 것으로 치되 `exposed`로 기록, 특기는 맨얼굴로), `{confess:'id'}`(판정 없이 스스로 고백), `{spendMask:'id'}`, `{v:'아무 지표', d}`.
+- **지표**: `meters[].hidden:true`면 화면에 안 보임(엔딩·조건에만). 신뢰·유대는 id를 꼭 `bond`로(고백 난이도·도와주기).
+- **엔딩 `if`**: 엔딩에 `if`(조건식)를 쓰면 위에서부터 처음 맞는 것. 마지막 하나는 `if` 없이(그 밖의 경우). `paras`에 `{if, text, style}` 객체 가능. 최상위 `endingTails:[{if, text}]`는 엔딩 끝에 덧붙고, 엔딩에 `noTail:true`면 빠진다.
+- **개인 에필로그**: `epilogue.heads:{엔딩id: 머리말}`, `finalPoll`(마지막 질문 poll id) + `finalLines:{both, one, none, me}`, `futureLabel`. `book/leave/take`는 없으면 생략.
+- **화면 문구**: `contentNote`(시작 전 내용 안내), `introNote`, `howTo`, `labels.sceneEnd`, `cardLeads:false`, `sheetLabels:{look, hidden, lose, keep, coop, saw}`, `sheetRules[]`, `submitNote`, 장면 `tab`(짧은 장면 이름), `confession.panelNote`.
+- **조사 자동**: `{pro.mujin.gen:가}`처럼 쓰면 학생이 지은 이름 받침에 맞춰 이/가·은/는·을/를·과/와·으로/로 등을 붙인다.
+- `aiEnabled:false`로 두면 개인 에필로그는 캐릭터 `epilogue[스스로 고백, 아님]` 문단을 쓴다(AI 함수의 배경 설명은 학교 시나리오용).
+
 ## 체크리스트
 1. 배열 안에 배열 금지(Firestore). options/beats는 객체 배열로.
 2. 모든 `media`/`portrait`/`sheetMedia`/`common.tick.media`/엔딩 media id가 `media` 표에 있어야 업로드 슬롯이 생긴다(`byLight` 쓰면 `a/b/c` 접미 슬롯도).
 3. 인원별로 장면 decider가 실제 활성 캐릭터인지(`minPlayers` ≤ 인원).
-4. `node scripts/validate.mjs <파일>`로 검사한 뒤, 가능하면 `scratchpad`의 헤드리스 시뮬레이션(엔진 reduce로 5·6·7인 끝까지)으로 엔딩 도달을 확인.
+4. `node scripts/validate.mjs <파일>`로 검사한 뒤, 가능하면 `scratchpad`의 헤드리스 시뮬레이션(엔진 reduce로 지원 인원마다 끝까지, 1인이면 캐릭터별로)으로 모든 엔딩 도달과 남은 `{…}` 토큰이 없는지 확인.
 5. 학생 글은 기기에만 저장된다. 대본에 학생 실명·학번을 요구하는 입력을 넣지 않는다.

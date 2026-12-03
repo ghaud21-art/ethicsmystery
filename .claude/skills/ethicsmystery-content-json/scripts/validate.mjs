@@ -175,7 +175,7 @@ function trpg(s, E, W) {
     }
   }
   // {pro.캐릭터.키}가 실제 프롤로그의 key나 lines를 가리키는지
-  for (const m of JSON.stringify(s).matchAll(/\{pro\.(\w+)\.(\w+)\}/g)) {
+  for (const m of JSON.stringify(s).matchAll(/\{pro\.(\w+)\.(\w+)(?::[가-힣]+)?\}/g)) {
     const c = (s.characters ?? []).find((x) => x.id === m[1])
     const prs = c ? [c.prologue, ...Object.values(c.variants ?? {}).map((v) => v.prologue)].filter(Boolean) : []
     const ok = prs.some((pr) => pr.lines?.[m[2]] || (pr.pages ?? []).some((pg) => (pg.blocks ?? []).some((b) => b.key === m[2])))
@@ -183,20 +183,30 @@ function trpg(s, E, W) {
   }
   for (const n of s.meta?.supportedPlayerCounts ?? []) {
     const active = new Set((s.characters ?? []).filter((c) => (c.minPlayers ?? 0) <= n).map((c) => c.id))
-    if (active.size !== n) E(`${n}인일 때 활성 캐릭터 수가 ${active.size}명입니다`)
-    for (const sc of s.scenes ?? []) { const d = sc.decider?.[String(n)]; if (d && !active.has(d)) E(`${sc.id}: ${n}인 결정권자 ${d}가 활성 캐릭터가 아닙니다`) }
+    // 활성 캐릭터가 인원보다 많으면 남는 캐릭터는 대본이 움직이는 동반자(npc)가 된다
+    if (active.size < n) E(`${n}인일 때 활성 캐릭터 수가 ${active.size}명입니다`)
+    if (active.size > n) W(`${n}인일 때 캐릭터 ${active.size - n}명은 동반자(대본)가 맡습니다. 선택에 npc 규칙이 없으면 사람이 대신 고릅니다`)
+    for (const sc of s.scenes ?? []) { const d = typeof sc.decider === 'string' ? sc.decider : sc.decider?.[String(n)]; if (d && !active.has(d)) E(`${sc.id}: ${n}인 결정권자 ${d}가 활성 캐릭터가 아닙니다`) }
   }
-  const T = new Set(['read', 'guide', 'media', 'private', 'common', 'effect', 'setRoofMode', 'roofEnd', 'ending', 'pause', 'choice', 'check', 'input', 'skippable', 'confess', 'designate', 'vote', 'finalInput'])
+  const T = new Set(['read', 'guide', 'media', 'private', 'common', 'effect', 'setRoofMode', 'roofEnd', 'ending', 'pause', 'choice', 'check', 'input', 'skippable', 'confess', 'designate', 'vote', 'finalInput', 'poll', 'answerInputs'])
   const walk = (bs, where) => (bs ?? []).forEach((b, i) => {
     if (!T.has(b.t)) E(`${where}[${i}]: 알 수 없는 beat 종류 ${b.t}`)
     if (b.t === 'media' && !b.byLight) need(b.id, where)
     if (b.t === 'choice') { if (b.decider && b.decider !== 'scene' && !ids.has(b.decider)) E(`${where}: decider ${b.decider} 없음`); (b.options ?? []).forEach((o) => walk(o.beats, `${where}/${o.id}`)) }
     if (b.t === 'check') { for (const k of ['success', 'fail']) walk(b[k], `${where}/${k}`); if (!b.stat || !b.target) E(`${where}: check에는 stat, target이 필요합니다`) }
     if (b.t === 'skippable') { walk(b.read, `${where}/read`); walk(b.skip, `${where}/skip`) }
+    if (b.t === 'poll' && !(b.id && (b.options ?? []).length >= 2)) E(`${where}: poll에는 id와 보기 2개 이상`)
+    if (b.t === 'answerInputs' && !(b.key && b.cats?.length && b.other)) E(`${where}: answerInputs에는 key, cats, other가 필요합니다`)
+    if (b.t === 'input' && b.store && !b.key) E(`${where}: store 입력에는 key가 필요합니다`)
+    if (b.t === 'input' && b.writer && !ids.has(b.writer)) E(`${where}: writer ${b.writer} 없음`)
   })
   for (const sc of s.scenes ?? []) walk(sc.beats, sc.id)
   if (!(s.scenes ?? []).some((sc) => (sc.beats ?? []).some((b) => b.t === 'ending'))) E('ending beat가 없습니다')
   for (const e of s.endings ?? []) need(e.media, e.id)
+  // if로 고르는 엔딩: 마지막 하나는 조건 없이(그 밖의 경우) 두는 것이 안전하다
+  if ((s.endings ?? []).some((e) => e.if) && s.endings[s.endings.length - 1].if) W('엔딩을 if로 고를 때 마지막 엔딩은 if 없이 두세요(아무것도 맞지 않을 때)')
+  const meterIds = new Set((s.meters ?? []).map((m) => m.id))
+  if (!meterIds.has('bond')) W("신뢰·유대 지표 id는 'bond'여야 고백 난이도와 도와주기가 작동합니다")
 }
 
 for (const f of process.argv.slice(2)) {

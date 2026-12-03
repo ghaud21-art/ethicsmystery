@@ -148,3 +148,12 @@
 .trpg-pro-redo { font-size: 11px; padding: 2px 8px; margin-top: 4px; opacity: .7; }
 .trpg-pro-nav { gap: 8px; margin-top: 20px; position: sticky; bottom: 0; padding: 10px 0; background: linear-gradient(180deg, transparent, var(--bg, #14100c) 35%); }
 @keyframes trpgProIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* 방송 원고 */
+.trpg-read.broadcast { background: rgba(201,162,39,.06); border: 1px solid rgba(201,162,39,.35); border-radius: 8px; padding: 10px 14px; font-style: normal; }
+.trpg-read.broadcast .trpg-reader { color: #e0605a; }
+.trpg-read.broadcast .trpg-reader::before { content: '● '; }
+.trpg-finalline { border-top: 1px dashed rgba(201,162,39,.4); margin-top: 8px; padding-top: 8px; }
+.trpg-content-note { border: 1px solid rgba(224,96,90,.5); background: rgba(224,96,90,.07); border-radius: 10px; padding: 10px 14px; font-size: 13px; line-height: 1.7; }
+.trpg-read.radio { background: rgba(120,170,200,.06); border-color: rgba(120,170,200,.4); }
+.trpg-read.radio .trpg-reader { color: #8fbfd8; }

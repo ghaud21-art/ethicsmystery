@@ -51,7 +51,7 @@ export default function TrpgLiveBoard() {
               {st && S && (
                 <>
                   <span style={{ fontSize: 13 }}>{ending ? `〈${ending.title}〉` : S.scenes[st.sceneIdx]?.title}</span>
-                  <span className="dim" style={{ fontSize: 12 }}>시계 {st.meters.clock} · 불빛 {st.meters.light} · 유대 {st.meters.bond} · 고백 {confessed}/{st.n}</span>
+                  <span className="dim" style={{ fontSize: 12 }}>{S.meters.filter((m) => !m.hidden).map((m) => `${m.name} ${st.meters[m.id]}`).join(' · ')} · 고백 {confessed}/{Object.keys(st.chars).length}</span>
                 </>
               )}
               <span style={{ fontSize: 12 }}>
