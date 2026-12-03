@@ -80,6 +80,7 @@
 - **엔딩 `if`**: 엔딩에 `if`(조건식)를 쓰면 위에서부터 처음 맞는 것. 마지막 하나는 `if` 없이(그 밖의 경우). `paras`에 `{if, text, style}` 객체 가능. 최상위 `endingTails:[{if, text}]`는 엔딩 끝에 덧붙고, 엔딩에 `noTail:true`면 빠진다.
 - **개인 에필로그**: `epilogue.heads:{엔딩id: 머리말}`, `finalPoll`(마지막 질문 poll id) + `finalLines:{both, one, none, me}`, `futureLabel`. `book/leave/take`는 없으면 생략.
 - **화면 문구**: `contentNote`(시작 전 내용 안내), `introNote`, `howTo`, `labels.sceneEnd`, `cardLeads:false`, `sheetLabels:{look, hidden, lose, keep, coop, saw}`, `sheetRules[]`, `submitNote`, 장면 `tab`(짧은 장면 이름), `confession.panelNote`.
+- **미디어 배치**: 캐릭터 `prologue.media:{"장 번호(0부터)": id 또는 [id…]}`(프롤로그 장마다 이미지·영상), 엔딩 `paras`에 `{media:id, if?}`(엔딩 중간·조건부 미디어), 최상위 `titleMedia`(소개 화면, 기본 M-00). `sheetMedia`는 없어도 된다.
 - **조사 자동**: `{pro.mujin.gen:가}`처럼 쓰면 학생이 지은 이름 받침에 맞춰 이/가·은/는·을/를·과/와·으로/로 등을 붙인다.
 - `aiEnabled:false`로 두면 개인 에필로그는 캐릭터 `epilogue[스스로 고백, 아님]` 문단을 쓴다(AI 함수의 배경 설명은 학교 시나리오용).
 

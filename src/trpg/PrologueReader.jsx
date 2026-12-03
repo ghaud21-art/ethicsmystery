@@ -14,7 +14,9 @@ export default function PrologueReader({ S, n, charId, data, code, onClose, read
   const [editing, setEditing] = useState({})
   const [busy, setBusy] = useState(false)
   const pg = pages[page]
-  const url = S.mediaUrls?.[c.prologue?.media?.[page] ?? '']
+  // 장마다 미디어 id 하나 또는 여러 개(이미지·영상). 올리지 않은 것은 보이지 않는다.
+  const pm = c.prologue?.media?.[page]
+  const mids = (Array.isArray(pm) ? pm : pm ? [pm] : []).filter((id) => S.mediaUrls?.[id])
 
   const answer = async (key, v) => {
     if (readOnly) return
@@ -57,7 +59,9 @@ export default function PrologueReader({ S, n, charId, data, code, onClose, read
         <button style={{ fontSize: 11.5, marginLeft: 'auto' }} onClick={onClose}>{data.done ? '닫기' : '잠시 닫기'}</button>
       </div>
       <div className="trpg-pro-progress"><span style={{ width: `${((page + 1) / pages.length) * 100}%` }} /></div>
-      {url && <img className="trpg-pro-img" src={url} alt="" />}
+      {mids.map((id) => (S.media?.[id]?.kind === 'video'
+        ? <video key={id} className="trpg-pro-img" src={S.mediaUrls[id]} autoPlay muted loop playsInline />
+        : <img key={id} className="trpg-pro-img" src={S.mediaUrls[id]} alt="" />))}
       <h2 className="trpg-pro-title">{pg?.title}</h2>
       <div className="trpg-pro-body">
         {shown.map((b, i) => {

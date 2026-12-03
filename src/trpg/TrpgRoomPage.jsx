@@ -577,7 +577,7 @@ function EndingView({ S, st, room, uid, me, code, mine, scenarioId, isScreen }) 
         <div className="kicker">엔딩</div>
         <h1 className="trpg-ending-title">〈{e?.title}〉</h1>
         <TrpgMedia S={S} id={e?.media} big={isScreen} />
-        {v.paras.map((p, i) => (typeof p === 'string' ? <p key={i} className="trpg-read">{p}</p> : (
+        {v.paras.map((p, i) => (typeof p === 'string' ? <p key={i} className="trpg-read">{p}</p> : p.media ? <TrpgMedia key={i} S={S} id={p.media} big={isScreen} /> : (
           <p key={i} className={`trpg-read ${p.style === 'broadcast' ? 'broadcast' : p.style === 'radio' ? 'broadcast radio' : ''}`}>
             {p.style === 'broadcast' && <span className="trpg-reader">방송</span>}
             {p.style === 'radio' && <span className="trpg-reader">수신</span>}

@@ -1040,7 +1040,8 @@ export const hasCrisis = (...texts) => texts.some((t) => CRISIS.some((w) => Stri
 export function endingView(S, st) {
   const e = S.endings.find((x) => x.id === st.ended?.endingId)
   // 문단은 글 또는 {if, text}(조건이 맞을 때만)
-  const paras = (e?.paras ?? []).filter((p) => typeof p === 'string' || cond(S, st, p.if)).map((p) => (typeof p === 'string' ? subst(S, st, p) : { text: subst(S, st, p.text), style: p.style }))
+  // {media}는 엔딩 중간에 넣는 이미지·영상(조건부 가능)
+  const paras = (e?.paras ?? []).filter((p) => typeof p === 'string' || cond(S, st, p.if)).map((p) => (typeof p === 'string' ? subst(S, st, p) : p.media ? { media: p.media } : { text: subst(S, st, p.text), style: p.style }))
   // 엔딩 뒤에 덧붙는 문단(예: 숨김 지표에 따른 마지막 문단)
   if (!e?.noTail) for (const t of S.endingTails ?? []) if (cond(S, st, t.if)) paras.push(subst(S, st, t.text))
   const world = []

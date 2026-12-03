@@ -70,7 +70,7 @@ export default function TrpgIntroPage() {
       <div className="kicker">TRPG · 탁상 역할극</div>
       <h1 className="page-title">{S.meta.title}</h1>
       <div className="page-title-rule" />
-      <TrpgMedia S={S} id="M-00" big />
+      <TrpgMedia S={S} id={S.titleMedia ?? 'M-00'} big />
       <div className="card col">
         <p style={{ margin: 0, lineHeight: 1.8 }}>{S.meta.subtitle}</p>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
