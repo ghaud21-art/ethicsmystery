@@ -17,7 +17,7 @@
 | `statuses` | `{tired, swallowed, half}` 이름·설명 (판정/고백 보정) |
 | `confession` | `{stat, target, bondEase:{bond,target}, roofBonus, firstAfter, secondAfter, roofTwoPlus, guide}` |
 | `common.tick` | `{text, media}` — 시계가 오를 때 자동 로그 |
-| `secretFooter`, `commonGoal`, `answerAll` | 비밀 시트 하단 문구, 공동 목표, 지목 단계의 '[우리 모두]' 라벨 |
+| `secretFooter`, `commonGoal`, `answerAll` | 비밀 시트 하단 문구, 공동 목표, 전원 지목 시 기록·엔딩에 쓰는 이름(버튼으로 노출 안 됨) |
 | `characters[]` | 아래 |
 | `scenes[]` | 아래 (prologue … final) |
 | `endings[]` | 순서대로 검사, 첫 일치가 엔딩 (아래) |
@@ -45,7 +45,7 @@
 - `input{key, prompt, placeholder, default, shared?}` — 각자 기기에 저장(`bookTitle` 등). `shared`면 모두에게 방송 문장으로 쓰임.
 - `skippable{who:"target", skipAbility, guide, read[], skip[]}`.
 - `confess{id, place, roof?}` — 고백 기회. 옥상(`roof:true`)은 `setRoofMode`를 따른다.
-- `designate{prompt, guide}` — 답안 작성자가 캐릭터들 또는 [우리 모두] 제출.
+- `designate{prompt, guide}` — 답안 작성자가 캐릭터를 한 명 이상 골라 제출. [우리 모두] 버튼은 없음(힌트가 되므로) — 전원을 고르면 `all`로 처리. guide에 [우리 모두]를 언급하지 말 것.
 - `vote{prompt}` — 비밀 투표(과반).
 - `finalInput{guide, fields:[{key:"leave",…},{key:"take",…}]}` — 나로서 쓰는 마지막 글, 공유 여부 선택.
 모든 beat는 `if` 조건을 가질 수 있다(견본 참고: `{flag}`, `{meter, gte}` 등 — `engine.js`의 `cond`).

@@ -429,7 +429,7 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
       body = (
         <>
           <p className="trpg-ask">{b.prompt}</p>
-          <p className="dim" style={{ fontSize: 12 }}>{b.guide} 답안 작성자: <b>{nameOf(decider)}</b></p>
+          <p className="dim" style={{ fontSize: 12 }}>{guideNoAll(b.guide, S.answerAll)} 답안 작성자: <b>{nameOf(decider)}</b></p>
           {iWrite ? (
             <>
               <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -438,8 +438,7 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
                 ))}
               </div>
               <div className="row" style={{ gap: 6, marginTop: 8 }}>
-                <button disabled={busy || !sel.length} onClick={() => act({ type: 'designate', chars: sel })}>고른 사람으로 제출</button>
-                <button className="primary" disabled={busy} onClick={() => act({ type: 'designate', all: true })}>[{S.answerAll}] 제출</button>
+                <button className="primary" disabled={busy || !sel.length} onClick={() => act({ type: 'designate', chars: sel })}>{sel.length ? `${sel.length}명 골라 제출` : '이름을 골라 주세요'}</button>
               </div>
             </>
           ) : <p className="dim">{nameOf(decider)}이(가) 답안을 쓰는 중…</p>}
@@ -877,6 +876,14 @@ function FaceChooser({ S, st, me, code, room }) {
 }
 
 // 상단 고정 — 내 캐릭터 얼굴과 판정에 쓰는 능력치 숫자. 누르면 비밀 시트가 열린다.
+// 지목 단계에 [우리 모두] 버튼을 두지 않는다(정답 힌트가 됨). 예전 JSON 안내 문구에 남은 해당 문장도 화면에서 뺀다.
+// 전원을 고르면 엔진이 'all'로 처리한다.
+function guideNoAll(guide, label) {
+  if (!guide) return '시간을 멈춘 사람을 고르세요. 한 명이어도, 여러 명이어도 됩니다.'
+  const kept = guide.split(/(?<=\.)\s+/).filter((x) => !x.includes(`[${label}]`))
+  return kept.join(' ') + ' 한 명이어도, 여러 명이어도 됩니다.'
+}
+
 function MyCard({ S, st, me, onOpen }) {
   const c = charOf(S, me, st.n)
   const url = S.mediaUrls?.[c.portrait]

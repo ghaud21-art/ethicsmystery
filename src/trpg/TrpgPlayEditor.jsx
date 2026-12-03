@@ -333,7 +333,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
             {(draft.rules ?? []).map((_, i) => <div key={i} className="row" style={{ gap: 6 }}><span className="dim">{i + 1}.</span><div style={{ flex: 1 }}>{L(['rules', i])}</div></div>)}
             {lab('공동 목표 (비밀 시트 하단)')}{L(['commonGoal'])}
             {lab('비밀 시트 맨 아래 문구')}{T(['secretFooter'], { fontSize: 12.5, dim: true })}
-            {lab("지목 단계의 '[우리 모두]' 버튼 이름")}{L(['answerAll'], { width: 200 })}
+            {lab('전원을 지목했을 때 기록·엔딩에 쓰는 이름 (화면에 버튼으로는 나오지 않음)')}{L(['answerAll'], { width: 200 })}
           </div>
         </>
       )}
