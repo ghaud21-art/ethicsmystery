@@ -30,6 +30,8 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
   const nameOf = (id) => chars.find((c) => c.id === id)?.name ?? id
   const statName = (id) => draft.stats?.find((s) => s.id === id)?.name ?? id
   const meterName = (id) => draft.meters?.find((m) => m.id === id)?.name ?? id
+  const ep = draft.epilogue ?? {}
+  const school = Object.keys(draft.world ?? {}).length > 0
 
   // ───── 값 읽고 쓰기 ─────
   const get = (path) => path.reduce((o, k) => o?.[k], draft)
@@ -70,6 +72,9 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
     if (fx.flag) return `${fx.flag} 기억`
     if (fx.status) return `상태 '${draft.statuses?.[fx.status]?.name ?? fx.status}'`
     if (fx.broadcast) return fx.broadcast === 'target' ? '지목된 사람이 방송함' : '방송함'
+    if (fx.expose) return `${nameOf(fx.expose)}의 비밀이 드러남(들킴)`
+    if (fx.confess) return `${nameOf(fx.confess)}이(가) 판정 없이 고백`
+    if (fx.spendMask) return `${nameOf(fx.spendMask)}의 가면 특기 1회 소모`
     return JSON.stringify(fx)
   }).join(' · ')
   const condText = (c) => {
@@ -81,10 +86,26 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
     if (c.choice) parts.push(`${c.choice[0]}에서 ${c.choice[1]}를 골랐을 때`)
     if (c.has) parts.push(`${nameOf(c.has)}이(가) 있을 때(인원)`)
     if (c.pro) parts.push(`${nameOf(c.pro[0])}이(가) 프롤로그 ${c.pro[1]}에서 ${c.pro[2]}를 골랐을 때`)
-    return parts.join(', ') + '만'
+    if (c.m) for (const [k, [lo, hi]] of Object.entries(c.m)) parts.push(`${meterName(k)} ${lo}~${hi}`)
+    if (c.eq) parts.push(`${c.eq[0]} = ${c.eq[1]}`)
+    if (c.n) parts.push(`${c.n}인`)
+    if (c.npc != null) parts.push(c.npc === true ? '1인(동반자 있음)' : c.npc === false ? '동반자 없음' : `${nameOf(c.npc)}이(가) 동반자(대본)일 때`)
+    const who = (v) => (v === 'all' ? '모두' : v === '$me' ? '자기' : nameOf(v))
+    if (c.self) parts.push(`${who(c.self)} 스스로 고백`)
+    if (c.known) parts.push(`${who(c.known)} 비밀 공개(고백 또는 들킴)`)
+    if (c.humanSelf) parts.push('플레이어가 스스로 고백')
+    if (c.input) parts.push(`'${c.input}' 글이 있을 때`)
+    if (c.poll) parts.push(`${c.poll[0]} 결과 '${c.poll[1]}'`)
+    if (c.split) parts.push(`${c.split} 답이 끝내 갈림`)
+    if (c.final) parts.push(`${c.final[0]}에서 모두 '${c.final[1]}'`)
+    if (c.mutual) parts.push(`${c.mutual}에서 서로를 지목`)
+    if (c.not) parts.push(`아님(${condText(c.not)})`)
+    if (c.any) parts.push(`다음 중 하나(${c.any.map(condText).join(' / ')})`)
+    if (c.all) parts.push(c.all.map(condText).join(' 그리고 '))
+    return parts.join(', ')
   }
   const whoText = (w) => (w === 'all' ? '모두 굴림' : w === 'one' ? '한 사람이 나서서 굴림' : w === 'target' ? '고른 사람이 굴림' : w?.startsWith?.('char:') ? `${nameOf(w.slice(5))}이(가) 굴림` : w)
-  const sceneDecider = (si) => draft.scenes[si]?.decider?.[String(n)]
+  const sceneDecider = (si) => { const d = draft.scenes[si]?.decider; return typeof d === 'string' ? d : d?.[String(n)] }
 
   // ───── 대본 beat 하나씩 ─────
   const addPara = (listPath, i, t = 'read') => listOp(listPath, (l) => (l.splice(i + 1, 0, { t, text: '' }), l))
@@ -107,11 +128,11 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
         <button onClick={() => delBeat(listPath, i)} title="이 문단 지우기">×</button>
       </span>
     )
-    const cond = b.if && <div>{tag(`조건: ${condText(b.if)}`, 'cond')}</div>
+    const cond = b.if && <div>{tag(`조건: ${condText(b.if)}일 때만`, 'cond')}</div>
     let body
     switch (b.t) {
       case 'read':
-        body = <><span className="trpg-reader">낭독 {tools}</span><div className="trpg-ed-read">{T([...p, 'text'], { fontSize: 15 })}</div></>
+        body = <><span className="trpg-reader">{b.style === 'broadcast' ? '방송' : b.style === 'radio' ? '수신' : '낭독'} {tools}</span><div className={`trpg-ed-read ${b.style ? 'trpg-read broadcast' : ''}`}>{T([...p, 'text'], { fontSize: 15 })}</div></>
         break
       case 'guide':
         body = <><span className="trpg-reader" style={{ color: 'var(--ink-dim)' }}>진행 안내 {tools}</span><div className="trpg-ed-guide">{T([...p, 'text'], { fontSize: 13, dim: true })}</div></>
@@ -150,7 +171,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
         body = (
           <div className="trpg-ed-panel">
             <div className="row" style={{ gap: 6 }}>{tag('선택')}<div style={{ flex: 1 }}>{L([...p, 'prompt'], { fontWeight: 700, fontSize: 14.5 })}</div></div>
-            <p className="dim" style={{ fontSize: 12, margin: '4px 0' }}>결정권자: <b>{nameOf(dec)}</b> ({n}인 기준) — 토론은 모두 함께, 버튼은 결정권자만 누릅니다.</p>
+            <p className="dim" style={{ fontSize: 12, margin: '4px 0' }}>결정권자: <b>{nameOf(dec)}</b> ({n}인 기준) — 토론은 모두 함께, 버튼은 결정권자만 누릅니다.{b.npc ? ' 결정권자가 동반자(대본)면 대본 규칙대로 고릅니다.' : ''}</p>
             {b.options.map((o, oi) => (
               <div key={o.id} className="col" style={{ gap: 4 }}>
                 <div className="trpg-opt row" style={{ gap: 6, cursor: 'default' }}>
@@ -191,7 +212,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
       case 'input':
         body = (
           <div className="trpg-ed-panel">
-            <div className="row" style={{ gap: 6 }}>{tag(b.shared ? '모두에게 방송될 수 있는 글' : '각자 기기에만 적는 글')}{tag(`저장 이름: ${b.key}`)}</div>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{tag(b.store ? '이야기·엔딩에 다시 나오는 글' : b.shared ? '모두에게 방송될 수 있는 글' : '각자 기기에만 적는 글')}{tag(`저장 이름: ${b.key}`)}{b.writer && tag(`${nameOf(b.writer)}이(가) 씀`)}{b.max && tag(`${b.max}자`)}{b.optional && tag('비워도 됨')}</div>
             {lab('질문')}{T([...p, 'prompt'], { fontSize: 14 })}
             <div className="row" style={{ gap: 8 }}>
               <div style={{ flex: 1 }}>{lab('입력칸 예시 글')}{L([...p, 'placeholder'], { fontSize: 12 })}</div>
@@ -249,6 +270,27 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
           </div>
         )
         break
+      case 'poll':
+        body = (
+          <div className="trpg-ed-panel">
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{tag('각자 고르는 질문')}{b.private && tag('답은 엔딩에서 공개')}{b.agree && tag('갈리면 한 번 더, 그래도 갈리면 갈라진 것')}{b.npc && tag('동반자 규칙 있음')}</div>
+            {lab('질문')}{L([...p, 'prompt'], { fontWeight: 700, fontSize: 14.5 })}
+            {lab('안내')}{T([...p, 'note'], { fontSize: 12.5, dim: true })}
+            {(b.options ?? []).map((o, oi) => <div key={o.id} className="trpg-opt row" style={{ gap: 6, cursor: 'default' }}><b>{o.id}</b><div style={{ flex: 1 }}>{L([...p, 'options', oi, 'label'])}</div></div>)}
+          </div>
+        )
+        break
+      case 'answerInputs':
+        body = (
+          <div className="trpg-ed-panel">
+            {tag(`'${b.key}'에 쓴 글의 낱말을 보고 답 문단을 고름`)}
+            {(b.cats ?? []).map((c, ci2) => (
+              <div key={c.id}>{lab(`낱말: ${(c.kw ?? []).join(', ')}`)}{T([...p, 'cats', ci2, 'text'], { fontSize: 14 })}</div>
+            ))}
+            {lab('그 밖의 질문')}{T([...p, 'other', 'text'], { fontSize: 14 })}
+          </div>
+        )
+        break
       default:
         body = <div>{tag(`${b.t} (JSON 편집에서 수정)`)}</div>
     }
@@ -259,7 +301,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
   }
 
   // ───── 섹션 ─────
-  const sceneTabs = (draft.scenes ?? []).map((sc, i) => [`s${i}`, sc.place ?? (i === 0 ? '프롤로그' : i === draft.scenes.length - 1 ? '종' : sc.title)])
+  const sceneTabs = (draft.scenes ?? []).map((sc, i) => [`s${i}`, sc.tab ?? sc.place ?? (i === 0 ? '프롤로그' : i === draft.scenes.length - 1 ? '종' : sc.title)])
   const sections = [['info', '소개·기본 정보'], ['chars', '캐릭터'], ['prologue', '개인 프롤로그'], ...sceneTabs, ['endings', '엔딩'], ['epilogue', '개인 에필로그·성찰'], ['common', '고백·공통 문구'], ['media', '미디어 전체']]
   const curScene = sec.startsWith('s') && sec !== 'info' ? Number(sec.slice(1)) : -1
   const done = Object.keys(media).filter((id) => mediaUrls[id]).length
@@ -386,7 +428,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
               <div>{lab('예상 시간(분)')}{Num(['scenes', curScene, 'minutes'], { min: 1, max: 60, width: 70 })}</div>
             </div>
             {lab('이 장면을 이끄는 결정권자 (인원별)')}
-            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+            {typeof draft.scenes[curScene].decider === 'string' ? <p className="dim" style={{ fontSize: 12, margin: 0 }}>{nameOf(draft.scenes[curScene].decider)} (모든 인원)</p> : <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
               {counts.map((c) => (
                 <label key={c} className="row" style={{ gap: 4, fontSize: 12 }}>
                   {c}인:
@@ -396,7 +438,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
                   </select>
                 </label>
               ))}
-            </div>
+            </div>}
           </div>
           <h2 className="trpg-scene-title">{draft.scenes[curScene].title}</h2>
           <div className="trpg-script">
@@ -413,14 +455,22 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
             <div key={e.id} className="trpg-ending" style={{ marginTop: 10 }}>
               <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                 {tag(`${ei + 1}순위 · ${e.id}`)}
-                {tag(Object.entries(e.when ?? {}).map(([k, v]) => WHEN[k]?.(v) ?? `${k}=${v}`).join(' + ') || '나머지 모든 경우', 'cond')}
+                {tag(e.if ? condText(e.if) : (Object.entries(e.when ?? {}).map(([k, v]) => WHEN[k]?.(v) ?? `${k}=${v}`).join(' + ') || '나머지 모든 경우'), 'cond')}
+                {e.noTail && tag('아래 공통 꼬리 문단 없음')}
               </div>
               <div className="kicker">엔딩</div>
               {L(['endings', ei, 'title'], { fontFamily: 'var(--font-head)', fontSize: 24, color: 'var(--gold-light)' })}
               {slot(e.media)}
-              {(e.paras ?? []).map((_, pi) => (
+              {(e.paras ?? []).map((pp, pi) => (
                 <div key={pi} className="trpg-ed-read">
-                  {T(['endings', ei, 'paras', pi], { fontSize: 15 })}
+                  {pp && typeof pp === 'object' ? (
+                    pp.media ? <>{pp.if && tag(`조건: ${condText(pp.if)}일 때만`, 'cond')}{slot(pp.media)}</> : (
+                      <>
+                        {(pp.if || pp.style) && <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{pp.style && tag(pp.style === 'broadcast' ? '방송 문단' : pp.style === 'radio' ? '수신 문단' : pp.style)}{pp.if && tag(`조건: ${condText(pp.if)}일 때만`, 'cond')}</div>}
+                        <div className={pp.style ? 'trpg-read broadcast' : ''}>{T(['endings', ei, 'paras', pi, 'text'], { fontSize: 15 })}</div>
+                      </>
+                    )
+                  ) : T(['endings', ei, 'paras', pi], { fontSize: 15 })}
                   <span className="trpg-ed-tools" style={{ marginTop: 2 }}>
                     <button onClick={() => listOp(['endings', ei, 'paras'], (l) => (l.splice(pi + 1, 0, ''), l))}>+ 문단</button>
                     <button onClick={() => confirm('이 문단을 지울까요?') && listOp(['endings', ei, 'paras'], (l) => (l.splice(pi, 1), l))}>×</button>
@@ -429,7 +479,15 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
               ))}
             </div>
           ))}
-          <div className="trpg-ending" style={{ marginTop: 16 }}>
+          {(draft.endingTails ?? []).length > 0 && (
+            <div className="trpg-ending" style={{ marginTop: 16 }}>
+              <div className="kicker">모든 엔딩 뒤에 이어지는 문단 (조건에 맞는 것만, '꼬리 문단 없음' 엔딩 제외)</div>
+              {draft.endingTails.map((t, ti) => (
+                <div key={ti}>{t.if && tag(`조건: ${condText(t.if)}`, 'cond')}{T(['endingTails', ti, 'text'], { fontSize: 14 })}</div>
+              ))}
+            </div>
+          )}
+          {school && <div className="trpg-ending" style={{ marginTop: 16 }}>
             <div className="kicker">모든 엔딩 뒤에 이어지는 문단</div>
             {lab('끝내 풀지 못한 장소마다 ({place} = 장소 이름)')}{T(['world', 'unsolved'], { fontSize: 14 })}
             {lab('방송실에서 방송한 사람이 있을 때 — 앞 문단')}{T(['world', 'broadcast'], { fontSize: 14 })}
@@ -446,7 +504,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
               {lab("공유하지 않은 사람의 자리에 나오는 말")}{L(['world', 'gateHidden'])}
               {lab('마지막 줄')}{L(['world', 'gateEnd'], { fontWeight: 700 })}
             </div>
-          </div>
+          </div>}
         </>
       )}
 
@@ -459,24 +517,39 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
               {chars.map((c) => <div key={c.id} style={{ flex: '1 1 240px' }}>{slot(epilogueMediaId(c), `${c.name}의 에필로그 배경`)}</div>)}
             </div>
             <div className="kicker">나만 보는 개인 에필로그 — 틀</div>
-            {lab('첫 줄 (종을 울린 엔딩)')}{L(['epilogue', 'head'], { fontWeight: 700 })}
-            {lab('첫 줄 (종을 울리지 않은 엔딩 E5)')}{L(['epilogue', 'headE5'], { fontWeight: 700 })}
-            {lab('책 제목 앞 ({name} = 캐릭터 이름)')}{L(['epilogue', 'book'])}
-            <p className="trpg-quote-line">「학생이 도서관에서 쓴 책 제목」</p>
-            {lab('내려놓고 싶은 것 앞')}{L(['epilogue', 'leave'])}
-            <p className="trpg-quote-line">「학생이 쓴 내려놓고 싶은 것」</p>
-            {lab('가지고 온 것 앞')}{L(['epilogue', 'take'])}
-            <p className="trpg-quote-line">「학생이 쓴 지키고 싶은 것」</p>
+            {ep.heads ? <>
+              {Object.keys(ep.heads).map((id) => <div key={id}>{lab(`첫 줄 — ${id} ${draft.endings?.find((e) => e.id === id)?.title ?? ''}`)}{L(['epilogue', 'heads', id], { fontWeight: 700 })}</div>)}
+              {lab('첫 줄 — 위에 없는 엔딩')}{L(['epilogue', 'head'], { fontWeight: 700 })}
+            </> : <>
+              {lab('첫 줄 (종을 울린 엔딩)')}{L(['epilogue', 'head'], { fontWeight: 700 })}
+              {lab('첫 줄 (종을 울리지 않은 엔딩 E5)')}{L(['epilogue', 'headE5'], { fontWeight: 700 })}
+            </>}
+            {ep.book != null && <>{lab('책 제목 앞 ({name} = 캐릭터 이름)')}{L(['epilogue', 'book'])}
+            <p className="trpg-quote-line">「학생이 도서관에서 쓴 책 제목」</p></>}
+            {ep.leave != null && <>{lab('내려놓고 싶은 것 앞')}{L(['epilogue', 'leave'])}
+            <p className="trpg-quote-line">「학생이 쓴 내려놓고 싶은 것」</p></>}
+            {ep.take != null && <>{lab('가지고 온 것 앞')}{L(['epilogue', 'take'])}
+            <p className="trpg-quote-line">「학생이 쓴 지키고 싶은 것」</p></>}
             <p className="trpg-ep-line" style={{ opacity: 0.75, fontSize: 13 }}>
               (여기에 인물 문단이 들어갑니다 — AI가 켜져 있으면 학생의 글과 선택에 맞춰 새로 쓰고, 꺼져 있거나 실패하면 캐릭터 탭의 '에필로그' 문단이 나옵니다.)
             </p>
             {lab('마지막 줄 ({name})')}{L(['epilogue', 'end'], { fontWeight: 700 })}
-            {lab('마지막 줄 (E5)')}{L(['epilogue', 'endE5'], { fontWeight: 700 })}
+            {ep.endE5 != null && <>{lab('마지막 줄 (E5)')}{L(['epilogue', 'endE5'], { fontWeight: 700 })}</>}
+            {ep.finalLines && <>
+              <div className="kicker" style={{ marginTop: 10 }}>마지막 질문({ep.finalPoll}) 답에 따라 붙는 문장</div>
+              {[['both', '두 사람 모두를 골랐을 때'], ['one', '한 사람만 골랐을 때'], ['none', '아무도 고르지 않았을 때'], ['me', '상대 답을 모를 때(1인 등)']].filter(([k]) => ep.finalLines[k] != null).map(([k, t]) => <div key={k}>{lab(t)}{T(['epilogue', 'finalLines', k], { fontSize: 14 })}</div>)}
+            </>}
+            {ep.partnerKicker != null && <>
+              <div className="kicker" style={{ marginTop: 10 }}>상대의 이야기 (에필로그 뒤에 열람)</div>
+              {lab('제목')}{L(['epilogue', 'partnerKicker'], { fontWeight: 700 })}
+              {lab('안내')}{T(['epilogue', 'partnerNote'], { fontSize: 13 })}
+            </>}
           </div>
           <div className="card col" style={{ marginTop: 14 }}>
             <div className="kicker">성찰</div>
-            {(draft.reflectionPrompts ?? []).map((_, i) => <div key={i}>{lab(`질문 ${i + 1}${i === 3 ? ' (내려놓고 싶은 것·지키고 싶은 것이 함께 보임)' : ''}`)}{T(['reflectionPrompts', i], { fontSize: 13 })}</div>)}
-            {lab('1년 뒤의 나에게 — 안내')}{L(['futureLine'])}
+            {(draft.reflectionPrompts ?? []).map((_, i) => <div key={i}>{lab(`질문 ${i + 1}${i === 3 && school ? ' (내려놓고 싶은 것·지키고 싶은 것이 함께 보임)' : ''}`)}{T(['reflectionPrompts', i], { fontSize: 13 })}</div>)}
+            {ep.futureLabel != null && <>{lab('마지막 글 칸 제목')}{L(['epilogue', 'futureLabel'], { fontWeight: 700 })}</>}
+            {lab(ep.futureLabel ? '마지막 글 칸 — 안내' : '1년 뒤의 나에게 — 안내')}{L(['futureLine'])}
           </div>
         </>
       )}
@@ -491,13 +564,14 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
                 {(draft.stats ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
               <span>목표</span>{Num(['confession', 'target'], { min: 2, max: 12 })}
-              <span>유대가</span>{Num(['confession', 'bondEase', 'bond'], { min: 0, max: 10 })}<span>이상이면 목표</span>{Num(['confession', 'bondEase', 'target'], { min: 2, max: 12 })}
-              <span>옥상 보정</span>{Num(['confession', 'roofBonus'], { min: -5, max: 5 })}
+              <span>{meterName(draft.confession?.bondEase?.meter ?? 'bond')}이(가)</span>{Num(['confession', 'bondEase', 'bond'], { min: 0, max: 10 })}<span>이상이면 목표</span>{Num(['confession', 'bondEase', 'target'], { min: 2, max: 12 })}
+              {school && <><span>옥상 보정</span>{Num(['confession', 'roofBonus'], { min: -5, max: 5 })}</>}
             </div>
             {lab('고백 기회마다 나오는 안내')}{T(['confession', 'guide'], { fontSize: 13 })}
-            {lab('첫 고백 뒤')}{T(['confession', 'firstAfter'], { fontSize: 14 })}
+            {draft.confession?.panelNote != null && <>{lab('고백 창 아래 규칙 안내')}{T(['confession', 'panelNote'], { fontSize: 13 })}</>}
+            {school && <>{lab('첫 고백 뒤')}{T(['confession', 'firstAfter'], { fontSize: 14 })}
             {lab('두 번째 고백 뒤')}{T(['confession', 'secondAfter'], { fontSize: 14 })}
-            {lab('옥상에서 두 사람 이상 고백했을 때')}{T(['confession', 'roofTwoPlus'], { fontSize: 14 })}
+            {lab('옥상에서 두 사람 이상 고백했을 때')}{T(['confession', 'roofTwoPlus'], { fontSize: 14 })}</>}
           </div>
           <div className="card col">
             <div className="kicker">시계가 움직일 때</div>
@@ -683,14 +757,14 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
               </div></div>
             ) : ability('face', '맨얼굴 특기')}
             {lab('고백한다면 (예시 대사)')}{T(P('confessLine'), { fontSize: 13.5 })}
-            {lab('옥상에서 고백했을 때 나오는 낭독')}{T(P('roofLine'), { fontSize: 14 })}
+            {c.roofLine != null && <>{lab('옥상에서 고백했을 때 나오는 낭독')}{T(P('roofLine'), { fontSize: 14 })}</>}
             {c.roofLineIf && <>{lab(`${nameOf(c.roofLineIf.confessed)}도 고백했다면 이어지는 낭독`)}{T([...P('roofLineIf'), 'text'], { fontSize: 14 })}</>}
           </div>
         </div>
         <div className="trpg-epilogue">
           {slot(epilogueMediaId(c), `${c.name}의 개인 에필로그 배경 (없으면 공통 배경)`)}
           <div className="kicker">{c.name}의 개인 에필로그 — 문단은 AI가 꺼져 있거나 실패할 때 나오고, AI가 분위기를 참고합니다</div>
-          {lab('옥상에서 고백했을 때')}{T([...P('epilogue'), 0], { fontSize: 14.5 })}
+          {lab(school ? '옥상에서 고백했을 때' : '스스로 고백했을 때')}{T([...P('epilogue'), 0], { fontSize: 14.5 })}
           {lab('고백하지 않았을 때')}{T([...P('epilogue'), 1], { fontSize: 14.5 })}
         </div>
         {Object.entries(c.variants ?? {}).filter(([, v]) => Object.keys(v).length).map(([cnt, v]) => (
