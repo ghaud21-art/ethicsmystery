@@ -146,7 +146,7 @@
    "name": "라온",
    "minPlayers": 1,
    "portrait": "P-01",
-   "epilogueMedia": "R-07",
+   "epilogueMedia": "EP-raon",
    "intro": "매일 밤 마이크 앞에 앉는 사람. 누가 듣는지는 모른다",
    "catchphrase": "여기는 산 위입니다.",
    "stats": {
@@ -565,7 +565,7 @@
    "name": "무진",
    "minPlayers": 1,
    "portrait": "P-02",
-   "epilogueMedia": "J-04",
+   "epilogueMedia": "EP-mujin",
    "intro": "송신소의 불을 꺼뜨리지 않는 사람. 말수가 적다",
    "catchphrase": "…들어와요.",
    "stats": {

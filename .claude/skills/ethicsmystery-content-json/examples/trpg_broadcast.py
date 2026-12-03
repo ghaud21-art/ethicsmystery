@@ -35,7 +35,7 @@ def OFF_AIR():
 
 # ───────── 캐릭터 ─────────
 characters = [
-  dict(id="raon", name="라온", minPlayers=1, portrait="P-01", epilogueMedia="R-07",
+  dict(id="raon", name="라온", minPlayers=1, portrait="P-01", epilogueMedia="EP-raon",
        intro="매일 밤 마이크 앞에 앉는 사람. 누가 듣는지는 모른다", catchphrase="여기는 산 위입니다.",
        stats=dict(voice=3, hand=1, ear=2), fit="말로 이야기를 끌고 가고 싶은 사람",
        look="방송국 막내였다. 사흘을 걸어 이 산에 올라왔고, 아흔다섯 번 방송했다. 마이크 앞에서는 목소리가 떨리지 않는다.",
@@ -50,7 +50,7 @@ characters = [
        face=dict(name="사실은", text="고백한 뒤 얻는다. 무진의 판정에 +2를 줄 수 있다(장면당 1회). 마지막 방송 원고를 숫자 그대로 읽을 수 있다.", effect="plus2Other", per="scene", uses=1),
        epilogue=[f"라온은 이제 원고의 숫자를 고치지 않는다. 마이크 앞에서 작아지는 목소리도 자기 목소리라는 것을 안다. 끝인사는 여전히 한 사람에게 한다. 「{SIGNOFF}」",
                  "라온은 그 숫자를 끝내 자기 입으로 말하지 못했다. 스피커에서 나온 물음이 대신 말했다. 라온은 그 정오를 오래 다시 산다. 삼십 초를 그랬던 것처럼."]),
-  dict(id="mujin", name="무진", minPlayers=1, portrait="P-02", epilogueMedia="J-04",
+  dict(id="mujin", name="무진", minPlayers=1, portrait="P-02", epilogueMedia="EP-mujin",
        intro="송신소의 불을 꺼뜨리지 않는 사람. 말수가 적다", catchphrase="…들어와요.",
        stats=dict(voice=1, hand=3, ear=2), fit="지켜보고, 고치고, 결정적인 순간에 입을 여는 사람",
        look="제7중계소의 기술자. 이 년을 혼자 지냈다. 아침마다 발전기 케이스를 두 번 두드린다. 방송 내용은 듣지 않고 바늘만 본다.",
