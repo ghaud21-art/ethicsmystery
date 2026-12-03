@@ -7,6 +7,10 @@
 
 export const MAX_INPUT = 40
 
+// 개인 에필로그 배경 — 캐릭터마다 다른 이미지(M-81-{캐릭터 id}), 없으면 공통 배경(epilogue.media)
+export const epilogueMediaId = (c) => c?.epilogueMedia ?? `M-81-${c?.id}`
+export const epilogueMediaFor = (S, c) => (S.mediaUrls?.[epilogueMediaId(c)] ? epilogueMediaId(c) : S.epilogue?.media)
+
 // ───────── 캐릭터 ─────────
 export function activeChars(S, n) {
   return S.characters.filter((c) => (c.minPlayers ?? 0) <= n)

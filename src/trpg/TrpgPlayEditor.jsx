@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Masthead from '../components/Masthead.jsx'
 import { updateScenarioFields } from '../firebase/scenariosApi.js'
 import { MediaSlot, EditableText, EditableLine, setIn } from '../components/AdminEditParts.jsx'
+import { epilogueMediaId } from './engine.js'
 import './trpg.css'
 
 // TRPG 플레이형 편집 — 학생이 보는 화면(소개 → 캐릭터 → 장면 대본 → 엔딩 → 개인 에필로그)과 같은 모양으로
@@ -427,7 +428,11 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
       {sec === 'epilogue' && (
         <>
           <div className="trpg-epilogue">
-            {slot(draft.epilogue?.media)}
+            {slot(draft.epilogue?.media, '공통 배경 — 캐릭터별 배경을 올리지 않은 캐릭터에게 나옴')}
+            <p className="dim" style={{ fontSize: 12, margin: 0 }}>캐릭터별 배경은 아래에서, 또는 캐릭터 탭의 에필로그 칸에서 올립니다.</p>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {chars.map((c) => <div key={c.id} style={{ flex: '1 1 240px' }}>{slot(epilogueMediaId(c), `${c.name}의 에필로그 배경`)}</div>)}
+            </div>
             <div className="kicker">나만 보는 개인 에필로그 — 틀</div>
             {lab('첫 줄 (종을 울린 엔딩)')}{L(['epilogue', 'head'], { fontWeight: 700 })}
             {lab('첫 줄 (종을 울리지 않은 엔딩 E5)')}{L(['epilogue', 'headE5'], { fontWeight: 700 })}
@@ -509,10 +514,14 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
       {sec === 'media' && (
         <>
           <p className="dim" style={{ fontSize: 12 }}>모든 미디어 자리입니다. 각 장면 탭에서도 같은 자리에 올릴 수 있어요. 비어 있는 자리는 플레이 화면에 이름표만 보입니다.</p>
+          <div className="card col">
+            <strong style={{ fontSize: 14 }}>캐릭터별 개인 에필로그 배경</strong>
+            {chars.map((c) => slot(epilogueMediaId(c), `${c.name}의 에필로그 배경`))}
+          </div>
           {['장면 미디어', '캐릭터 초상', '비밀 시트 배경'].map((g) => (
             <div key={g} className="card col">
               <strong style={{ fontSize: 14 }}>{g}</strong>
-              {Object.keys(media).filter((id) => (id.startsWith('P-') ? '캐릭터 초상' : id.startsWith('M-9') ? '비밀 시트 배경' : '장면 미디어') === g).map((id) => slot(id))}
+              {Object.keys(media).filter((id) => !id.startsWith('M-81-')).filter((id) => (id.startsWith('P-') ? '캐릭터 초상' : id.startsWith('M-9') ? '비밀 시트 배경' : '장면 미디어') === g).map((id) => slot(id))}
             </div>
           ))}
         </>
@@ -579,7 +588,8 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
           </div>
         </div>
         <div className="trpg-epilogue">
-          <div className="kicker">개인 에필로그 문단 (AI가 꺼져 있거나 실패할 때, 그리고 AI가 분위기를 참고할 때)</div>
+          {slot(epilogueMediaId(c), `${c.name}의 개인 에필로그 배경 (없으면 공통 배경)`)}
+          <div className="kicker">{c.name}의 개인 에필로그 — 문단은 AI가 꺼져 있거나 실패할 때 나오고, AI가 분위기를 참고합니다</div>
           {lab('옥상에서 고백했을 때')}{T([...P('epilogue'), 0], { fontSize: 14.5 })}
           {lab('고백하지 않았을 때')}{T([...P('epilogue'), 1], { fontSize: 14.5 })}
         </div>

@@ -428,8 +428,8 @@ function ScenarioUploadSection({ onSaved }) {
       // 같은 ID가 이미 있으면 덮어쓸지 묻고, 공개 상태·썸네일·AI 설정은 그대로 둔다.
       const existing = await getScenario(parsed.scenarioId)
       if (existing) {
-        if (!confirm(`같은 ID(${parsed.scenarioId})의 시나리오가 이미 있습니다. 새 내용으로 덮어쓸까요?\n(공개 상태, 썸네일, AI 설정은 그대로 유지됩니다)`)) return
-        for (const k of ['published', 'thumbnailDataUrl', 'aiEnabled', 'guestAllowed', 'hidden']) {
+        if (!confirm(`같은 ID(${parsed.scenarioId})의 시나리오가 이미 있습니다. 새 내용으로 덮어쓸까요?\n(공개 상태, 썸네일, AI 설정, 올린 미디어는 그대로 유지됩니다)`)) return
+        for (const k of ['published', 'thumbnailDataUrl', 'aiEnabled', 'guestAllowed', 'hidden', 'mediaUrls']) {
           if (existing[k] !== undefined) parsed[k] = existing[k]
         }
       }

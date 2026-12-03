@@ -27,7 +27,7 @@
 | `media` | `{ "M-00": {kind:"video"|"image", label} … }` — 관리자 편집기의 업로드 슬롯 목록. URL은 `mediaUrls[slotId]`에 저장됨 |
 
 ## 캐릭터
-`id, name, minPlayers(5|6|7), portrait("P-0x"), sheetMedia, intro, catchphrase, stats{…}, leads, fit, look, at427, hidden, lose, keep, coop, saw, confessLine, roofLine, roofLineIf?, epilogue:[고백했을 때, 안 했을 때]`
+`id, name, minPlayers(5|6|7), portrait("P-0x"), sheetMedia, epilogueMedia("M-81-{id}" — 캐릭터별 개인 에필로그 배경, 안 올리면 epilogue.media 공통 배경), intro, catchphrase, stats{…}, leads, fit, look, at427, hidden, lose, keep, coop, saw, confessLine, roofLine, roofLineIf?, epilogue:[고백했을 때, 안 했을 때]`
 - `mask` (고백 전 특기) / `face` (고백 후 특기): `{name, text, effect, per:"scene"|"game", uses}` — `per`·`uses` 없으면 무제한.
 - `faceChoice: [face, face]` 이면 고백 뒤 둘 중 하나를 고른다.
 - `variants: {"5": {...}, "6": {...}}` — 인원수별 덮어쓰기(at427, hidden, saw, faceChoice, epilogueTail 등).

@@ -6,7 +6,7 @@ import { loadScenario } from '../engine/scenarioLoader.js'
 import { exportElementAsImage } from '../utils/html2canvasExport.js'
 import {
   activeChars, charOf, charName, deciderOf, abilityOf, abilityLeft, canUse, getBeat, norm, rollMods, confessTarget,
-  endingView, clean, hasCrisis, MAX_INPUT,
+  endingView, clean, hasCrisis, MAX_INPUT, epilogueMediaFor,
 } from './engine.js'
 import { useTrpgRoom, claimChar, releaseChar, startTrpg, dispatch, usePrivate, rosterOf, finishRoom } from './store.js'
 import { generateTrpgEpilogue } from '../firebase/functionsApi.js'
@@ -598,7 +598,7 @@ function PersonalEpilogue({ S, st, me, mine, scenarioId, room, code, uid }) {
   return (
     <>
       <div ref={cardRef} className="trpg-epilogue">
-        <TrpgMedia S={S} id={ep.media} />
+        <TrpgMedia S={S} id={epilogueMediaFor(S, c)} />
         <div className="kicker">나만 보는 개인 에필로그</div>
         <p className="trpg-ep-line"><b>{isE5 ? ep.headE5 : ep.head}</b></p>
         <p className="trpg-ep-line">{ep.book.replace('{name}', name)}</p>

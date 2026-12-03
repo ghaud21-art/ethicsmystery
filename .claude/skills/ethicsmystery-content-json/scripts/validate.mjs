@@ -158,7 +158,7 @@ function trpg(s, E, W) {
   const ids = new Set((s.characters ?? []).map((c) => c.id))
   const need = (id, where) => { if (id && !media[id]) W(`media 표에 없는 미디어 id ${id} (${where})`) }
   for (const c of s.characters ?? []) {
-    need(c.portrait, c.id); need(c.sheetMedia, c.id)
+    need(c.portrait, c.id); need(c.sheetMedia, c.id); need(c.epilogueMedia, c.id)
     if (!c.mask || !(c.face || c.faceChoice)) E(`${c.id}: mask와 face(또는 faceChoice)가 필요합니다`)
     if (!Array.isArray(c.epilogue) || c.epilogue.length !== 2) E(`${c.id}: epilogue는 [고백함, 안 함] 두 문단`)
   }

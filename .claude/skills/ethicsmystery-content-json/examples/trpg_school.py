@@ -433,11 +433,14 @@ scenario = {
     "M-60": {"kind": "video", "label": "째깍 — 초침이 한 칸"},
     "M-70": {"kind": "video", "label": "엔딩 E1 — 모두의 4시 27분"}, "M-71": {"kind": "video", "label": "엔딩 E2 — 조금 늦게 울린 종"}, "M-72": {"kind": "image", "label": "엔딩 E3 — 한 사람의 이름"}, "M-73": {"kind": "video", "label": "엔딩 E4 — 말하지 못한 채로"}, "M-74": {"kind": "video", "label": "엔딩 E5 — 4시 28분"},
     "M-80a": {"kind": "video", "label": "3월의 교문 — 불빛 4~5"}, "M-80b": {"kind": "video", "label": "3월의 교문 — 불빛 2~3"}, "M-80c": {"kind": "video", "label": "3월의 교문 — 불빛 0~1"},
-    "M-81": {"kind": "image", "label": "개인 에필로그 배경"},
+    "M-81": {"kind": "image", "label": "개인 에필로그 공통 배경 (캐릭터별 배경이 없을 때)"},
     **{f"P-0{i}": {"kind": "image", "label": f"캐릭터 초상 — {c['name']}"} for i, c in enumerate(characters, 1)},
     **{c["sheetMedia"]: {"kind": "image", "label": f"비밀 시트 소품 — {c['name']}"} for c in characters},
+    **{f"M-81-{c['id']}": {"kind": "image", "label": f"개인 에필로그 배경 — {c['name']}"} for c in characters},
   },
 }
+
+for c in characters: c['epilogueMedia'] = f"M-81-{c['id']}"
 
 def walk(x, p='$'):
     if isinstance(x, list):
