@@ -783,7 +783,7 @@ export default function TrpgRoomPage() {
           <strong className="trpg-scene-name">{S.scenes[st.sceneIdx]?.title}</strong>
         </div>
         <Meters S={S} st={st} />
-        {!isScreen && me && <button className="trpg-me" onClick={() => setSheetOpen(true)}>내 시트 · {charName(S, me)}</button>}
+        {!isScreen && me && <MyCard S={S} st={st} me={me} onOpen={() => setSheetOpen(true)} />}
         {isTest && !isScreen && <TestBar S={S} room={room} me={me} code={code} scenarioId={scenarioId} onPick={(id) => setParams({ as: id })} onEnd={async () => {
         if (!confirm('테스트 방을 지우고 나갈까요?')) return
         await deleteRoom(code)
@@ -873,6 +873,25 @@ function FaceChooser({ S, st, me, code, room }) {
       <strong style={{ fontSize: 13 }}>고백했습니다. 맨얼굴 특기를 하나 고르세요.</strong>
       {c.faceChoice.map((f, i) => <button key={i} onClick={() => dispatch(code, S, room, { type: 'chooseFace', by: me, idx: i })}>「{f.name}」 {f.text}</button>)}
     </div>
+  )
+}
+
+// 상단 고정 — 내 캐릭터 얼굴과 판정에 쓰는 능력치 숫자. 누르면 비밀 시트가 열린다.
+function MyCard({ S, st, me, onOpen }) {
+  const c = charOf(S, me, st.n)
+  const url = S.mediaUrls?.[c.portrait]
+  const tired = !!st.chars[me]?.statuses?.tired
+  return (
+    <button className="trpg-mycard" onClick={onOpen} title="내 비밀 시트 보기">
+      {url ? <img src={url} alt="" /> : <span className="trpg-mycard-ph">{c.name.slice(0, 1)}</span>}
+      <span className="trpg-mycard-body">
+        <span className="trpg-mycard-name">{c.name} <span className="dim">· 내 시트</span></span>
+        <span className="trpg-mycard-stats">
+          {S.stats.map((s) => <span key={s.id}>{s.name} <b>{c.stats[s.id]}</b></span>)}
+        </span>
+        {tired && <span className="trpg-mycard-note">지침: 다음 판정 −1</span>}
+      </span>
+    </button>
   )
 }
 

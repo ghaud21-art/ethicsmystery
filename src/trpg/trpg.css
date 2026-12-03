@@ -7,11 +7,11 @@
 .trpg-media.big { max-height: 520px; object-fit: contain; }
 .trpg-media-empty { display: flex; align-items: center; justify-content: center; height: 120px; background: repeating-linear-gradient(135deg, rgba(255,255,255,0.03) 0 10px, transparent 10px 20px); color: var(--ink-dim); font-size: 12px; }
 .trpg-media-empty.big { height: 180px; }
-.trpg-card .trpg-media-empty { height: 90px; }
+.trpg-card .trpg-media-empty { height: auto; aspect-ratio: 3 / 4; }
 
 .trpg-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .trpg-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
-.trpg-card .trpg-media { margin: 0; border: 0; border-radius: 0; max-height: 170px; }
+.trpg-card .trpg-media { margin: 0; border: 0; border-radius: 0; max-height: none; aspect-ratio: 3 / 4; object-fit: cover; object-position: center 15%; }
 .trpg-card.mine { border-color: var(--gold); box-shadow: var(--glow); }
 .trpg-card.taken { opacity: 0.55; }
 .trpg-card-body { padding: 12px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
@@ -113,3 +113,14 @@
 .trpg-ed-tools button { font-size: 10.5px; padding: 1px 6px; line-height: 1.4; }
 .trpg-testbar { border: 1px dashed var(--gold); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0; background: rgba(201,162,39,0.06); }
 .trpg-top .trpg-testbar { flex-basis: 100%; margin: 4px 0 0; padding: 6px 10px; }
+
+/* 상단 고정 내 캐릭터 카드 */
+.trpg-mycard { display: flex; align-items: center; gap: 9px; padding: 4px 12px 4px 4px; border: 1px solid var(--gold-dark); border-radius: var(--radius-sm); background: var(--panel); text-align: left; cursor: pointer; }
+.trpg-mycard img, .trpg-mycard-ph { width: 44px; height: 58px; border-radius: 5px; object-fit: cover; object-position: center 15%; flex-shrink: 0; }
+.trpg-mycard-ph { display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.06); font-family: var(--font-head); font-size: 20px; color: var(--gold-light); }
+.trpg-mycard-body { display: flex; flex-direction: column; gap: 2px; }
+.trpg-mycard-name { font-size: 13px; font-weight: 700; }
+.trpg-mycard-name .dim { font-weight: 400; font-size: 11px; }
+.trpg-mycard-stats { display: flex; gap: 8px; font-size: 12px; color: var(--ink-dim); }
+.trpg-mycard-stats b { color: var(--gold-light); font-size: 15px; margin-left: 1px; }
+.trpg-mycard-note { font-size: 10.5px; color: #e38a7e; }
