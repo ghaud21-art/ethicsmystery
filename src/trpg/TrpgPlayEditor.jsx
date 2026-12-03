@@ -1,0 +1,606 @@
+import { useState } from 'react'
+import Masthead from '../components/Masthead.jsx'
+import { updateScenarioFields } from '../firebase/scenariosApi.js'
+import { MediaSlot, EditableText, EditableLine, setIn } from '../components/AdminEditParts.jsx'
+import './trpg.css'
+
+// TRPG 플레이형 편집 — 학생이 보는 화면(소개 → 캐릭터 → 장면 대본 → 엔딩 → 개인 에필로그)과 같은 모양으로
+// 보여 주고, 점선 칸의 글을 그 자리에서 고친다. 미디어 자리에 파일을 올리면 즉시 저장된다.
+// 대본의 구조(분기·판정 조건·효과)는 회색 꼬리표로 보여 주며, 구조 자체는 'JSON 편집'에서 바꾼다.
+
+const ROOF_MODE = { first: '결정권자가 먼저 말하기', all: '돌아가며 모두', volunteer: '원하는 사람만' }
+const WHEN = {
+  vote: (v) => (v === 'no' ? '종을 울리지 않기로 투표' : '종을 울리기로 투표'),
+  designate: (v) => ({ wrong: '지목이 틀렸을 때', all: '[우리 모두]를 제출', right: '지목이 맞았을 때' }[v] ?? `지목 ${v}`),
+  confessRatio: (v) => ({ all: '전원이 고백', half: '절반 이상 고백', low: '고백이 절반 미만', '<half': '고백이 절반 미만' }[v] ?? `고백 ${v}`),
+}
+
+export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy, saved, error }) {
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(original)
+  const counts = draft.meta?.supportedPlayerCounts ?? [5]
+  const [sec, setSec] = useState('info')
+  const [n, setN] = useState(counts[counts.length - 1])
+  const [ci, setCi] = useState(0)
+  const mediaUrls = draft.mediaUrls ?? {}
+  const media = draft.media ?? {}
+  const chars = draft.characters ?? []
+  const activeIds = chars.filter((c) => (c.minPlayers ?? 0) <= n).map((c) => c.id)
+  const nameOf = (id) => chars.find((c) => c.id === id)?.name ?? id
+  const statName = (id) => draft.stats?.find((s) => s.id === id)?.name ?? id
+  const meterName = (id) => draft.meters?.find((m) => m.id === id)?.name ?? id
+
+  // ───── 값 읽고 쓰기 ─────
+  const get = (path) => path.reduce((o, k) => o?.[k], draft)
+  const set = (path) => (v) => onChange(setIn(draft, path, v))
+  const T = (path, props = {}) => <EditableText editMode value={get(path)} onChange={set(path)} {...props} />
+  const L = (path, style = {}, placeholder) => (
+    <EditableLine editMode value={get(path)} onChange={set(path)} placeholder={placeholder} style={{ width: '100%', boxSizing: 'border-box', ...style }} />
+  )
+  const Num = (path, { min = 0, max = 99, width = 64 } = {}) => (
+    <input type="number" min={min} max={max} value={get(path) ?? ''} style={{ width, fontSize: 12 }}
+      onChange={(e) => onChange(setIn(draft, path, e.target.value === '' ? 0 : Number(e.target.value)))} />
+  )
+  const listOp = (path, fn) => onChange(setIn(draft, path, fn([...(get(path) ?? [])])))
+  const lab = (t) => <div className="dim" style={{ fontSize: 11, margin: '8px 0 2px' }}>{t}</div>
+  const tag = (t, tone) => <span className={`trpg-ed-tag ${tone ?? ''}`}>{t}</span>
+
+  // ───── 미디어 ─────
+  const handleMediaUrlChange = async (fileName, url) => {
+    const next = { ...mediaUrls }
+    if (url) next[fileName] = url
+    else delete next[fileName]
+    await updateScenarioFields(draft.scenarioId, { mediaUrls: next })
+    onChange({ ...draft, mediaUrls: next })
+  }
+  const slot = (id, extra) => id && (
+    <MediaSlot key={id} scenarioId={draft.scenarioId} mediaUrls={mediaUrls} onUrlChange={handleMediaUrlChange}
+      kind={media[id]?.kind === 'video' ? 'video' : 'image'} label={`${id} · ${extra ?? media[id]?.label ?? ''}`} fileName={id} />
+  )
+  const toggle = async (key, value) => {
+    await updateScenarioFields(draft.scenarioId, { [key]: value })
+    onChange({ ...draft, [key]: value })
+  }
+
+  // ───── 구조 설명 꼬리표 ─────
+  const fxText = (list) => (list ?? []).map((fx) => {
+    if (fx.v) return `${meterName(fx.v)} ${fx.d > 0 ? '+' : '−'}${Math.abs(fx.d)}`
+    if (fx.flag === 'unsolved') return `'${fx.add}' 미해결로 남김`
+    if (fx.flag) return `${fx.flag} 기억`
+    if (fx.status) return `상태 '${draft.statuses?.[fx.status]?.name ?? fx.status}'`
+    if (fx.broadcast) return fx.broadcast === 'target' ? '지목된 사람이 방송함' : '방송함'
+    return JSON.stringify(fx)
+  }).join(' · ')
+  const condText = (c) => {
+    if (!c) return null
+    const parts = []
+    if (c.light) parts.push(`불빛 ${c.light[0]}~${c.light[1]}일 때`)
+    if (c.flag) parts.push(`${c.flag}일 때`)
+    if (c.confessed) parts.push(`${nameOf(c.confessed)}이(가) 고백했을 때`)
+    if (c.choice) parts.push(`${c.choice[0]}에서 ${c.choice[1]}를 골랐을 때`)
+    return parts.join(', ') + '만'
+  }
+  const whoText = (w) => (w === 'all' ? '모두 굴림' : w === 'one' ? '한 사람이 나서서 굴림' : w === 'target' ? '고른 사람이 굴림' : w?.startsWith?.('char:') ? `${nameOf(w.slice(5))}이(가) 굴림` : w)
+  const sceneDecider = (si) => draft.scenes[si]?.decider?.[String(n)]
+
+  // ───── 대본 beat 하나씩 ─────
+  const addPara = (listPath, i, t = 'read') => listOp(listPath, (l) => (l.splice(i + 1, 0, { t, text: '' }), l))
+  const delBeat = (listPath, i) => confirm('이 문단을 지울까요?') && listOp(listPath, (l) => (l.splice(i, 1), l))
+  const branch = (label, path, fx) => (
+    <div className="trpg-ed-branch">
+      <div className="trpg-ed-branch-label">{label}{fx ? ` · ${fx}` : ''}</div>
+      {renderBeats(path)}
+      {!(get(path) ?? []).length && <p className="dim" style={{ fontSize: 12, margin: 0 }}>(이어지는 대본 없음)</p>}
+    </div>
+  )
+
+  function renderBeat(listPath, i, si) {
+    const p = [...listPath, i]
+    const b = get(p)
+    const tools = (b.t === 'read' || b.t === 'guide') && (
+      <span className="trpg-ed-tools">
+        <button onClick={() => addPara(listPath, i, 'read')} title="아래에 낭독 문단 추가">+ 낭독</button>
+        <button onClick={() => addPara(listPath, i, 'guide')} title="아래에 진행 안내 추가">+ 안내</button>
+        <button onClick={() => delBeat(listPath, i)} title="이 문단 지우기">×</button>
+      </span>
+    )
+    const cond = b.if && <div>{tag(`조건: ${condText(b.if)}`, 'cond')}</div>
+    let body
+    switch (b.t) {
+      case 'read':
+        body = <><span className="trpg-reader">낭독 {tools}</span><div className="trpg-ed-read">{T([...p, 'text'], { fontSize: 15 })}</div></>
+        break
+      case 'guide':
+        body = <><span className="trpg-reader" style={{ color: 'var(--ink-dim)' }}>진행 안내 {tools}</span><div className="trpg-ed-guide">{T([...p, 'text'], { fontSize: 13, dim: true })}</div></>
+        break
+      case 'media':
+        body = b.byLight ? (
+          <div className="col" style={{ gap: 4 }}>
+            {tag('불빛에 따라 바뀌는 장면')}
+            {[['a', '불빛 4~5'], ['b', '불빛 2~3'], ['c', '불빛 0~1']].map(([s, l]) => slot(`${b.id}${s}`, `${media[`${b.id}${s}`]?.label ?? ''} (${l})`))}
+          </div>
+        ) : slot(b.id)
+        break
+      case 'private':
+        body = <div className="trpg-private">{L([...p, 'note'], { fontSize: 11.5, opacity: 0.8 })}<div style={{ marginTop: 4 }}>{T([...p, 'text'])}</div></div>
+        break
+      case 'common':
+        body = <div className="trpg-tick">째깍 — {draft.common?.[b.id]?.text} {tag('공통 문구 탭에서 수정')}</div>
+        break
+      case 'effect':
+        body = <div>{tag(`효과: ${fxText(b.fx)}`, 'fx')}</div>
+        break
+      case 'pause':
+        body = <div className="row" style={{ gap: 6 }}>{tag('모두 준비되면 누르는 버튼')}<div style={{ flex: 1 }}>{L([...p, 'label'], { fontWeight: 700 })}</div></div>
+        break
+      case 'setRoofMode':
+        body = <div>{tag(`옥상 고백 방식: ${ROOF_MODE[b.mode] ?? b.mode}`)}</div>
+        break
+      case 'roofEnd':
+        body = <div>{tag('옥상 고백 마무리 — 두 사람 이상 고백했으면 공통 문구 + 시계 +1')}</div>
+        break
+      case 'ending':
+        body = <div>{tag('여기서 엔딩 판정 → 엔딩 탭', 'cond')}</div>
+        break
+      case 'choice': {
+        const dec = b.decider === 'scene' || !b.decider ? sceneDecider(si) : b.decider
+        body = (
+          <div className="trpg-ed-panel">
+            <div className="row" style={{ gap: 6 }}>{tag('선택')}<div style={{ flex: 1 }}>{L([...p, 'prompt'], { fontWeight: 700, fontSize: 14.5 })}</div></div>
+            <p className="dim" style={{ fontSize: 12, margin: '4px 0' }}>결정권자: <b>{nameOf(dec)}</b> ({n}인 기준) — 토론은 모두 함께, 버튼은 결정권자만 누릅니다.</p>
+            {b.options.map((o, oi) => (
+              <div key={o.id} className="col" style={{ gap: 4 }}>
+                <div className="trpg-opt row" style={{ gap: 6, cursor: 'default' }}>
+                  <b>{o.id}.</b><div style={{ flex: 1 }}>{L([...p, 'options', oi, 'label'])}</div>
+                  {o.pick && tag('대상 캐릭터를 고름 → {target}')}
+                </div>
+                {branch(`${o.id}를 고르면`, [...p, 'options', oi, 'beats'], o.fx ? fxText(o.fx) : null)}
+              </div>
+            ))}
+          </div>
+        )
+        break
+      }
+      case 'check': {
+        const stats = (Array.isArray(b.stat) ? b.stat : [b.stat]).map(statName).join(' 또는 ')
+        body = (
+          <div className="trpg-ed-panel">
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <span className="trpg-ask">🎲 {stats} 판정 · 목표</span>{Num([...p, 'target'], { min: 2, max: 12 })}
+              {tag(whoText(b.who))}
+              {b.investigate && tag('조사 판정(「정답은 이거야」 자동 성공 가능)')}
+              {b.majority && tag('과반이 성공해야 성공')}
+              {b.retryUntilSuccess && tag('실패하면 다른 사람이 이어서 시도')}
+            </div>
+            {lab('판정 설명 (학생 화면에 보임)')}{T([...p, 'note'], { fontSize: 12.5, dim: true, placeholder: '설명 없음' })}
+            {(b.successEach?.length > 0 || b.failEach?.length > 0) && (
+              <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                {b.successEach?.length > 0 && tag(`성공한 사람마다: ${fxText(b.successEach)}`, 'fx')}
+                {b.failEach?.length > 0 && tag(`실패한 사람마다: ${fxText(b.failEach)}`, 'fx')}
+              </div>
+            )}
+            {branch("성공하면", [...p, 'success'])}
+            {branch("실패하면", [...p, 'fail'])}
+          </div>
+        )
+        break
+      }
+      case 'input':
+        body = (
+          <div className="trpg-ed-panel">
+            <div className="row" style={{ gap: 6 }}>{tag(b.shared ? '모두에게 방송될 수 있는 글' : '각자 기기에만 적는 글')}{tag(`저장 이름: ${b.key}`)}</div>
+            {lab('질문')}{T([...p, 'prompt'], { fontSize: 14 })}
+            <div className="row" style={{ gap: 8 }}>
+              <div style={{ flex: 1 }}>{lab('입력칸 예시 글')}{L([...p, 'placeholder'], { fontSize: 12 })}</div>
+              <div style={{ flex: 1 }}>{lab('비워 두면 들어갈 글')}{L([...p, 'default'], { fontSize: 12 })}</div>
+            </div>
+          </div>
+        )
+        break
+      case 'skippable':
+        body = (
+          <div className="trpg-ed-panel">
+            <div className="row" style={{ gap: 6 }}>{tag('지목된 사람이 읽어 주거나 넘김')}</div>
+            {lab('안내')}{T([...p, 'guide'], { fontSize: 13, dim: true })}
+            {branch("읽어 주면", [...p, 'read'])}
+            {branch("넘기면", [...p, 'skip'])}
+          </div>
+        )
+        break
+      case 'confess':
+        body = (
+          <div className="trpg-ed-panel">
+            <p className="trpg-ask" style={{ margin: 0 }}>고백 기회{b.roof ? ' · 옥상' : ''}</p>
+            <p className="dim" style={{ fontSize: 12.5, margin: '4px 0 0' }}>{draft.confession?.guide}</p>
+            {tag('안내 문구와 판정 목표는 공통 문구 탭에서 수정')}
+          </div>
+        )
+        break
+      case 'designate':
+        body = (
+          <div className="trpg-ed-panel">
+            {tag(`답안 작성자: ${nameOf(sceneDecider(si))} (${n}인 기준)`)}
+            {lab('질문')}{L([...p, 'prompt'], { fontWeight: 700, fontSize: 14.5 })}
+            {lab('안내')}{T([...p, 'guide'], { fontSize: 12.5, dim: true })}
+          </div>
+        )
+        break
+      case 'vote':
+        body = <div className="trpg-ed-panel">{tag('비밀 투표 · 과반')}{lab('질문')}{L([...p, 'prompt'], { fontWeight: 700, fontSize: 14.5 })}</div>
+        break
+      case 'finalInput':
+        body = (
+          <div className="trpg-ed-panel">
+            {tag('마지막 글 — 캐릭터가 아니라 나로서, 각자 기기에만 저장')}
+            {lab('안내')}{T([...p, 'guide'], { fontSize: 13 })}
+            {(b.fields ?? []).map((f, fi) => (
+              <div key={f.key} className="row" style={{ gap: 8 }}>
+                <div style={{ flex: 2 }}>{lab(`질문 ${fi + 1}`)}{L([...p, 'fields', fi, 'prompt'])}</div>
+                <div style={{ flex: 1 }}>{lab('비워 두면')}{L([...p, 'fields', fi, 'default'], { fontSize: 12 })}</div>
+              </div>
+            ))}
+          </div>
+        )
+        break
+      default:
+        body = <div>{tag(`${b.t} (JSON 편집에서 수정)`)}</div>
+    }
+    return <div key={i} className="trpg-ed-beat">{cond}{body}</div>
+  }
+  function renderBeats(listPath, si = curScene) {
+    return (get(listPath) ?? []).map((_, i) => renderBeat(listPath, i, si))
+  }
+
+  // ───── 섹션 ─────
+  const sceneTabs = (draft.scenes ?? []).map((sc, i) => [`s${i}`, sc.place ?? (i === 0 ? '프롤로그' : i === draft.scenes.length - 1 ? '종' : sc.title)])
+  const sections = [['info', '소개·기본 정보'], ['chars', '캐릭터'], ...sceneTabs, ['endings', '엔딩'], ['epilogue', '개인 에필로그·성찰'], ['common', '고백·공통 문구'], ['media', '미디어 전체']]
+  const curScene = sec.startsWith('s') && sec !== 'info' ? Number(sec.slice(1)) : -1
+  const done = Object.keys(media).filter((id) => mediaUrls[id]).length
+
+  return (
+    <div className="page trpg-page">
+      <Masthead showBack />
+      <div className="card row" style={{ justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 20 }}>
+        <div style={{ fontSize: 13 }}><span className="dim">TRPG 플레이형 편집</span> · <strong>{draft.meta?.title ?? draft.scenarioId}</strong></div>
+        <button className="primary" onClick={onSave} disabled={!isDirty || busy} style={{ fontSize: 12, padding: '5px 12px' }}>
+          {busy ? '저장 중...' : saved && !isDirty ? '저장됨' : '변경사항 저장'}
+        </button>
+      </div>
+      <p className="dim" style={{ margin: '0 0 10px', fontSize: 11.5, lineHeight: 1.6 }}>
+        학생 화면과 같은 모양입니다. 점선 칸의 글을 바로 고치고 <strong>변경사항 저장</strong>을 누르세요. 미디어는 올리는 즉시 저장됩니다(업로드됨 {done}/{Object.keys(media).length}).
+        회색 꼬리표는 분기·판정·효과 같은 구조로, 구조는 관리자 목록의 'JSON 편집'에서 바꿉니다.{' '}
+        <a href={`${window.location.origin}${window.location.pathname}#/trpg/${draft.scenarioId}`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--gold-light)' }}>실제 플레이 화면 열기 →</a>
+      </p>
+      {error && <p style={{ color: 'var(--blood-light)', fontSize: 12 }}>{error}</p>}
+      <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+        {sections.map(([k, l]) => (
+          <button key={k} onClick={() => setSec(k)} style={{ fontSize: 12, padding: '4px 10px', borderColor: sec === k ? 'var(--gold)' : undefined, background: sec === k ? 'rgba(201,162,39,.12)' : undefined }}>{l}</button>
+        ))}
+      </div>
+      <div className="row dim" style={{ gap: 6, fontSize: 12, marginBottom: 10 }}>
+        미리보기 인원:
+        {counts.map((c) => <button key={c} className={`trpg-opt small ${n === c ? 'on' : ''}`} style={{ fontSize: 12, padding: '2px 10px' }} onClick={() => setN(c)}>{c}인</button>)}
+        <span>— 결정권자·등장 캐릭터 표시가 인원에 맞게 바뀝니다.</span>
+      </div>
+
+      {sec === 'info' && (
+        <>
+          <div className="card col">
+            <div className="kicker">관리자 스위치 (누르면 바로 저장)</div>
+            <label className="row" style={{ gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={draft.aiEnabled !== false} onChange={(e) => toggle('aiEnabled', e.target.checked)} />
+              AI 개인 에필로그 — 엔딩에서 학생이 쓴 글·고른 길에 맞춘 문단을 자동으로 만듭니다. 끄면 대본 에필로그가 나옵니다.
+            </label>
+            <label className="row" style={{ gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={draft.guestAllowed !== false} onChange={(e) => toggle('guestAllowed', e.target.checked)} />
+              게스트 허용 — 학교 코드 없이도(익명) 방을 만들고 AI 에필로그를 받을 수 있습니다.
+            </label>
+          </div>
+          <div className="kicker">TRPG · 탁상 역할극</div>
+          {L(['meta', 'title'], { fontFamily: 'var(--font-head)', fontSize: 26, fontWeight: 800 })}
+          <div className="page-title-rule" />
+          {slot('M-00', `${media['M-00']?.label ?? ''} (소개 화면)`)}
+          <div className="card col">
+            {lab('한 줄 소개')}{T(['meta', 'subtitle'], { fontSize: 14 })}
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div style={{ flex: 2, minWidth: 180 }}>{lab('분류(단원명) — 목록 카드에 보임')}{L(['unit'])}</div>
+              <div style={{ flex: 1, minWidth: 110 }}>
+                {lab('난이도')}
+                <EditableLine editMode value={draft.difficulty} onChange={set(['difficulty'])} style={{ width: '100%', boxSizing: 'border-box' }} placeholder="쉬움 / 보통 / 어려움" />
+              </div>
+              <div>{lab('예상 시간(분)')}{Num(['meta', 'estimatedMinutes'], { min: 10, max: 300, width: 80 })}</div>
+            </div>
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 180 }}>{lab('대상')}{L(['meta', 'audience'])}</div>
+              <div style={{ flex: 1, minWidth: 180 }}>
+                {lab('테마 태그 (쉼표로 구분)')}
+                <EditableLine editMode value={(draft.meta?.themes ?? []).join(', ')} style={{ width: '100%', boxSizing: 'border-box' }}
+                  onChange={(v) => onChange(setIn(draft, ['meta', 'themes'], v.split(',').map((t) => t.trim()).filter(Boolean)))} />
+              </div>
+            </div>
+            {lab('인원')}
+            <div className="row" style={{ gap: 6 }}>
+              {counts.map((c) => <span key={c} className="pill pill-outline">{c}인</span>)}
+              <span className="dim" style={{ fontSize: 11 }}>인원 구성은 캐릭터·결정권자와 묶여 있어 JSON 편집에서 바꿉니다.</span>
+            </div>
+          </div>
+          <div className="card col">
+            <strong style={{ fontSize: 13 }}>이렇게 놉니다 (규칙 세 가지)</strong>
+            {(draft.rules ?? []).map((_, i) => <div key={i} className="row" style={{ gap: 6 }}><span className="dim">{i + 1}.</span><div style={{ flex: 1 }}>{L(['rules', i])}</div></div>)}
+            {lab('공동 목표 (비밀 시트 하단)')}{L(['commonGoal'])}
+            {lab('비밀 시트 맨 아래 문구')}{T(['secretFooter'], { fontSize: 12.5, dim: true })}
+            {lab("지목 단계의 '[우리 모두]' 버튼 이름")}{L(['answerAll'], { width: 200 })}
+          </div>
+        </>
+      )}
+
+      {sec === 'chars' && (
+        <>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+            {chars.map((c, i) => (
+              <button key={c.id} className={`trpg-opt small ${ci === i ? 'on' : ''}`} style={{ fontSize: 12 }} onClick={() => setCi(i)}>
+                {c.name}{!activeIds.includes(c.id) ? ` (${c.minPlayers}인부터)` : ''}
+              </button>
+            ))}
+          </div>
+          {chars[ci] && charEditor()}
+        </>
+      )}
+
+      {curScene >= 0 && draft.scenes[curScene] && (
+        <>
+          <div className="trpg-top" style={{ position: 'static' }}>
+            <div style={{ flex: 1 }}>
+              <div className="kicker">TRPG · {draft.meta?.title}</div>
+              {L(['scenes', curScene, 'title'], { fontFamily: 'var(--font-head)', fontSize: 17 })}
+            </div>
+          </div>
+          <div className="card col" style={{ marginTop: 10 }}>
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              {draft.scenes[curScene].place != null && <div style={{ flex: 1, minWidth: 120 }}>{lab('장소 탭 이름')}{L(['scenes', curScene, 'place'])}</div>}
+              <div>{lab('예상 시간(분)')}{Num(['scenes', curScene, 'minutes'], { min: 1, max: 60, width: 70 })}</div>
+            </div>
+            {lab('이 장면을 이끄는 결정권자 (인원별)')}
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+              {counts.map((c) => (
+                <label key={c} className="row" style={{ gap: 4, fontSize: 12 }}>
+                  {c}인:
+                  <select value={draft.scenes[curScene].decider?.[String(c)] ?? ''} style={{ fontSize: 12 }}
+                    onChange={(e) => onChange(setIn(draft, ['scenes', curScene, 'decider', String(c)], e.target.value))}>
+                    {chars.filter((x) => (x.minPlayers ?? 0) <= c).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </div>
+          <h2 className="trpg-scene-title">{draft.scenes[curScene].title}</h2>
+          <div className="trpg-script">
+            {renderBeats(['scenes', curScene, 'beats'], curScene)}
+            {curScene < draft.scenes.length - 1 && <div>{tag('장면 끝 — 모두 준비되면 다음 장소로', 'cond')}</div>}
+          </div>
+        </>
+      )}
+
+      {sec === 'endings' && (
+        <>
+          <p className="dim" style={{ fontSize: 12 }}>엔딩은 위에서부터 차례로 조건을 보고, 처음 맞는 엔딩이 나옵니다.</p>
+          {(draft.endings ?? []).map((e, ei) => (
+            <div key={e.id} className="trpg-ending" style={{ marginTop: 10 }}>
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                {tag(`${ei + 1}순위 · ${e.id}`)}
+                {tag(Object.entries(e.when ?? {}).map(([k, v]) => WHEN[k]?.(v) ?? `${k}=${v}`).join(' + ') || '나머지 모든 경우', 'cond')}
+              </div>
+              <div className="kicker">엔딩</div>
+              {L(['endings', ei, 'title'], { fontFamily: 'var(--font-head)', fontSize: 24, color: 'var(--gold-light)' })}
+              {slot(e.media)}
+              {(e.paras ?? []).map((_, pi) => (
+                <div key={pi} className="trpg-ed-read">
+                  {T(['endings', ei, 'paras', pi], { fontSize: 15 })}
+                  <span className="trpg-ed-tools" style={{ marginTop: 2 }}>
+                    <button onClick={() => listOp(['endings', ei, 'paras'], (l) => (l.splice(pi + 1, 0, ''), l))}>+ 문단</button>
+                    <button onClick={() => confirm('이 문단을 지울까요?') && listOp(['endings', ei, 'paras'], (l) => (l.splice(pi, 1), l))}>×</button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
+          <div className="trpg-ending" style={{ marginTop: 16 }}>
+            <div className="kicker">모든 엔딩 뒤에 이어지는 문단</div>
+            {lab('끝내 풀지 못한 장소마다 ({place} = 장소 이름)')}{T(['world', 'unsolved'], { fontSize: 14 })}
+            {lab('방송실에서 방송한 사람이 있을 때 — 앞 문단')}{T(['world', 'broadcast'], { fontSize: 14 })}
+            {lab('— 학생들의 방송 문장 다음 문단')}{T(['world', 'broadcastTail'], { fontSize: 14 })}
+            {lab('음악실 악보를 이어받은 사람이 있을 때 ({receiver} = 그 캐릭터)')}{T(['world', 'score'], { fontSize: 14 })}
+            <div className="trpg-gate">
+              {lab('3월의 교문 (종을 울린 엔딩에서만)')}
+              {['a', 'b', 'c'].map((s) => slot(`${draft.world?.gateMedia}${s}`))}
+              {L(['world', 'gateTitle'], { fontWeight: 700 })}
+              {(draft.world?.light ?? []).map((l, li) => (
+                <div key={li}>{lab(`불빛 ${l.range?.[0]}~${l.range?.[1]}일 때`)}{T(['world', 'light', li, 'text'], { fontSize: 14 })}</div>
+              ))}
+              {lab('가방에 넣어 온 것들 — 머리말')}{T(['world', 'gateCarry'], { fontSize: 14 })}
+              {lab("공유하지 않은 사람의 자리에 나오는 말")}{L(['world', 'gateHidden'])}
+              {lab('마지막 줄')}{L(['world', 'gateEnd'], { fontWeight: 700 })}
+            </div>
+          </div>
+        </>
+      )}
+
+      {sec === 'epilogue' && (
+        <>
+          <div className="trpg-epilogue">
+            {slot(draft.epilogue?.media)}
+            <div className="kicker">나만 보는 개인 에필로그 — 틀</div>
+            {lab('첫 줄 (종을 울린 엔딩)')}{L(['epilogue', 'head'], { fontWeight: 700 })}
+            {lab('첫 줄 (종을 울리지 않은 엔딩 E5)')}{L(['epilogue', 'headE5'], { fontWeight: 700 })}
+            {lab('책 제목 앞 ({name} = 캐릭터 이름)')}{L(['epilogue', 'book'])}
+            <p className="trpg-quote-line">「학생이 도서관에서 쓴 책 제목」</p>
+            {lab('두고 온 것 앞')}{L(['epilogue', 'leave'])}
+            <p className="trpg-quote-line">「학생이 쓴 두고 갈 것」</p>
+            {lab('가지고 온 것 앞')}{L(['epilogue', 'take'])}
+            <p className="trpg-quote-line">「학생이 쓴 가지고 갈 것」</p>
+            <p className="trpg-ep-line" style={{ opacity: 0.75, fontSize: 13 }}>
+              (여기에 인물 문단이 들어갑니다 — AI가 켜져 있으면 학생의 글과 선택에 맞춰 새로 쓰고, 꺼져 있거나 실패하면 캐릭터 탭의 '에필로그' 문단이 나옵니다.)
+            </p>
+            {lab('마지막 줄 ({name})')}{L(['epilogue', 'end'], { fontWeight: 700 })}
+            {lab('마지막 줄 (E5)')}{L(['epilogue', 'endE5'], { fontWeight: 700 })}
+          </div>
+          <div className="card col" style={{ marginTop: 14 }}>
+            <div className="kicker">성찰</div>
+            {(draft.reflectionPrompts ?? []).map((_, i) => <div key={i}>{lab(`질문 ${i + 1}${i === 3 ? ' (두고 갈 것·가지고 갈 것이 함께 보임)' : ''}`)}{T(['reflectionPrompts', i], { fontSize: 13 })}</div>)}
+            {lab('1년 뒤의 나에게 — 안내')}{L(['futureLine'])}
+          </div>
+        </>
+      )}
+
+      {sec === 'common' && (
+        <>
+          <div className="card col">
+            <div className="kicker">고백</div>
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap', fontSize: 12, alignItems: 'center' }}>
+              <span>판정 능력치</span>
+              <select value={draft.confession?.stat} style={{ fontSize: 12 }} onChange={(e) => onChange(setIn(draft, ['confession', 'stat'], e.target.value))}>
+                {(draft.stats ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <span>목표</span>{Num(['confession', 'target'], { min: 2, max: 12 })}
+              <span>유대가</span>{Num(['confession', 'bondEase', 'bond'], { min: 0, max: 10 })}<span>이상이면 목표</span>{Num(['confession', 'bondEase', 'target'], { min: 2, max: 12 })}
+              <span>옥상 보정</span>{Num(['confession', 'roofBonus'], { min: -5, max: 5 })}
+            </div>
+            {lab('고백 기회마다 나오는 안내')}{T(['confession', 'guide'], { fontSize: 13 })}
+            {lab('첫 고백 뒤')}{T(['confession', 'firstAfter'], { fontSize: 14 })}
+            {lab('두 번째 고백 뒤')}{T(['confession', 'secondAfter'], { fontSize: 14 })}
+            {lab('옥상에서 두 사람 이상 고백했을 때')}{T(['confession', 'roofTwoPlus'], { fontSize: 14 })}
+          </div>
+          <div className="card col">
+            <div className="kicker">시계가 움직일 때</div>
+            {L(['common', 'tick', 'text'])}
+            {slot(draft.common?.tick?.media)}
+          </div>
+          <div className="card col">
+            <div className="kicker">주사위·계기판</div>
+            <div className="row" style={{ gap: 10, fontSize: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span>보통 목표</span>{Num(['dice', 'normal'], { min: 2, max: 12 })}
+              <span>어려움 목표</span>{Num(['dice', 'hard'], { min: 2, max: 12 })}
+              <span>도와주기가 가능한 유대</span>{Num(['dice', 'helpBond'], { min: 0, max: 10 })}
+            </div>
+            {(draft.meters ?? []).map((m, mi) => (
+              <div key={m.id} className="row" style={{ gap: 8, fontSize: 12, alignItems: 'center' }}>
+                <div style={{ width: 90 }}>{L(['meters', mi, 'name'], { fontWeight: 700 })}</div>
+                <div style={{ flex: 1 }}>{L(['meters', mi, 'desc'], { fontSize: 12 })}</div>
+                <span>시작</span>{Num(['meters', mi, 'start'], { min: m.min, max: m.max })}
+              </div>
+            ))}
+            {lab('능력치')}
+            {(draft.stats ?? []).map((s, i) => (
+              <div key={s.id} className="row" style={{ gap: 8 }}>
+                <div style={{ width: 90 }}>{L(['stats', i, 'name'], { fontWeight: 700 })}</div>
+                <div style={{ flex: 1 }}>{L(['stats', i, 'desc'], { fontSize: 12 })}</div>
+              </div>
+            ))}
+            {lab('상태')}
+            {Object.keys(draft.statuses ?? {}).map((k) => (
+              <div key={k} className="row" style={{ gap: 8 }}>
+                <div style={{ width: 90 }}>{L(['statuses', k, 'name'], { fontWeight: 700 })}</div>
+                <div style={{ flex: 1 }}>{L(['statuses', k, 'desc'], { fontSize: 12 })}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {sec === 'media' && (
+        <>
+          <p className="dim" style={{ fontSize: 12 }}>모든 미디어 자리입니다. 각 장면 탭에서도 같은 자리에 올릴 수 있어요. 비어 있는 자리는 플레이 화면에 이름표만 보입니다.</p>
+          {['장면 미디어', '캐릭터 초상', '비밀 시트 배경'].map((g) => (
+            <div key={g} className="card col">
+              <strong style={{ fontSize: 14 }}>{g}</strong>
+              {Object.keys(media).filter((id) => (id.startsWith('P-') ? '캐릭터 초상' : id.startsWith('M-9') ? '비밀 시트 배경' : '장면 미디어') === g).map((id) => slot(id))}
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
+
+  // ───── 캐릭터 카드 + 비밀 시트 ─────
+  function charEditor() {
+    const c = chars[ci]
+    const P = (k) => ['characters', ci, k]
+    const ability = (key, title) => c[key] && (
+      <div className="trpg-abilities"><div className="on">
+        <div className="row" style={{ gap: 6 }}><b style={{ whiteSpace: 'nowrap' }}>{title}</b><div style={{ flex: 1 }}>{L([...P(key), 'name'], { fontWeight: 700 })}</div></div>
+        {T([...P(key), 'text'], { fontSize: 13 })}
+        <span className="dim" style={{ fontSize: 11 }}>{c[key].per ? `${c[key].per === 'scene' ? '장면마다' : '게임 전체'} ${c[key].uses}회` : '횟수 제한 없음'} · 효과 코드 {c[key].effect}</span>
+      </div></div>
+    )
+    return (
+      <div className="col" style={{ gap: 12 }}>
+        <div className="trpg-card mine" style={{ maxWidth: 360 }}>
+          {slot(c.portrait, `${media[c.portrait]?.label ?? ''} (캐릭터 카드)`)}
+          <div className="trpg-card-body">
+            <div className="row" style={{ gap: 6 }}>
+              <div style={{ flex: 1 }}>{L(P('name'), { fontFamily: 'var(--font-head)', fontSize: 17 })}</div>
+              <span className="pill pill-muted">{c.minPlayers}인부터</span>
+            </div>
+            {L(P('intro'), { fontSize: 12.5 })}
+            {lab('대표 대사')}{L(P('catchphrase'), { color: 'var(--gold-light)', fontFamily: 'var(--font-head)' })}
+            <div className="trpg-stats">
+              {(draft.stats ?? []).map((s) => <span key={s.id} className="row" style={{ gap: 3 }}>{s.name} {Num([...P('stats'), s.id], { min: 0, max: 5, width: 64 })}</span>)}
+            </div>
+            {lab('이끄는 장면 설명')}{L(P('leads'), { fontSize: 11.5 })}
+            {lab('이런 사람에게 맞아요')}{L(P('fit'), { fontSize: 11.5 })}
+          </div>
+        </div>
+        <div className="card">
+          <div className="trpg-sheet">
+            {slot(c.sheetMedia, `${media[c.sheetMedia]?.label ?? ''} (비밀 시트)`)}
+            <div className="kicker">비밀 시트 · 나만 봅니다</div>
+            <h2 className="trpg-sheet-name">{c.name} <span className="dim">“{c.catchphrase}”</span></h2>
+            {[['look', '겉모습'], ['at427', '4시 27분, 당신은'], ['hidden', '숨은 사정'], ['lose', '내일이 오면 / 말하면 잃는 것']].map(([k, l]) => (
+              <div key={k}>{lab(l)}{T(P(k), { fontSize: 13.5 })}</div>
+            ))}
+            <div className="row" style={{ gap: 8 }}>
+              <div style={{ flex: 1 }}>{lab('끝까지 지키고 싶은 것')}{L(P('keep'))}</div>
+              <div style={{ flex: 1 }}>{lab('협력하고 싶은 이유')}{L(P('coop'))}</div>
+            </div>
+            {lab('당신이 본 것')}{T(P('saw'), { fontSize: 13.5 })}
+            {ability('mask', '가면 특기')}
+            {c.faceChoice ? (
+              <div className="trpg-abilities"><div className="on">
+                <b>맨얼굴 특기 (고백 후 하나 고름)</b>
+                {c.faceChoice.map((f, fi) => (
+                  <div key={fi} className="col" style={{ gap: 2 }}>
+                    {L([...P('faceChoice'), fi, 'name'], { fontWeight: 700 })}{T([...P('faceChoice'), fi, 'text'], { fontSize: 13 })}
+                  </div>
+                ))}
+              </div></div>
+            ) : ability('face', '맨얼굴 특기')}
+            {lab('고백한다면 (예시 대사)')}{T(P('confessLine'), { fontSize: 13.5 })}
+            {lab('옥상에서 고백했을 때 나오는 낭독')}{T(P('roofLine'), { fontSize: 14 })}
+            {c.roofLineIf && <>{lab(`${nameOf(c.roofLineIf.confessed)}도 고백했다면 이어지는 낭독`)}{T([...P('roofLineIf'), 'text'], { fontSize: 14 })}</>}
+          </div>
+        </div>
+        <div className="trpg-epilogue">
+          <div className="kicker">개인 에필로그 문단 (AI가 꺼져 있거나 실패할 때, 그리고 AI가 분위기를 참고할 때)</div>
+          {lab('옥상에서 고백했을 때')}{T([...P('epilogue'), 0], { fontSize: 14.5 })}
+          {lab('고백하지 않았을 때')}{T([...P('epilogue'), 1], { fontSize: 14.5 })}
+        </div>
+        {Object.entries(c.variants ?? {}).filter(([, v]) => Object.keys(v).length).map(([cnt, v]) => (
+          <div key={cnt} className="card col">
+            <div className="kicker">{cnt}인으로 할 때 바뀌는 내용</div>
+            {Object.keys(v).map((k) => {
+              const vp = ['characters', ci, 'variants', cnt, k]
+              if (k === 'faceChoice') {
+                return (
+                  <div key={k}>{lab('맨얼굴 특기 (고백 후 하나 고름)')}
+                    {v.faceChoice.map((f, fi) => <div key={fi} className="col" style={{ gap: 2 }}>{L([...vp, fi, 'name'], { fontWeight: 700 })}{T([...vp, fi, 'text'], { fontSize: 13 })}</div>)}
+                  </div>
+                )
+              }
+              const label = { at427: '4시 27분, 당신은', hidden: '숨은 사정', lose: '잃는 것', saw: '당신이 본 것', epilogueTail: '개인 에필로그 끝에 덧붙는 문장' }[k] ?? k
+              return typeof v[k] === 'string' ? <div key={k}>{lab(label)}{T(vp, { fontSize: 13.5 })}</div> : null
+            })}
+          </div>
+        ))}
+      </div>
+    )
+  }
+}

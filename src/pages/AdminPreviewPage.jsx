@@ -3,7 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import Masthead from '../components/Masthead.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getScenario, saveScenario, updateScenarioFields } from '../firebase/scenariosApi.js'
-import { uploadScenarioMedia, deleteScenarioMedia } from '../firebase/mediaApi.js'
+import { MediaSlot, EditableText, EditableLine, setIn } from '../components/AdminEditParts.jsx'
+import TrpgPlayEditor from '../trpg/TrpgPlayEditor.jsx'
 import { evaluateEndings } from '../engine/endingEvaluator.js'
 import { computeSoloMetrics, evaluateSoloEnding } from '../engine/soloEndingEvaluator.js'
 import { resolveAccusationOptions } from '../engine/resolutionOptions.js'
@@ -558,129 +559,8 @@ function TanmunEditorView({ draft, original, editMode, setEditMode, onChange, on
   )
 }
 
-// 놓친 장면 미디어 슬롯 — 플레이 화면과 같은 자리에서 실제 플레이어로 보여 주고,
-// 그 아래 가는 줄에서 업로드/교체/삭제한다. 업로드 즉시 Storage에 올리고 Firestore
-// mediaUrls에 반영하므로, '변경사항 저장'을 누르지 않아도 올린 파일은 사라지지 않는다.
-function MediaSlot({ scenarioId, fileName, kind, label, mediaUrls, onUrlChange }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
-  if (!fileName) return null
-  const url = mediaUrls?.[fileName]
-  const accept = kind === 'video' ? 'video/*' : kind === 'audio' ? 'audio/*' : 'image/*'
 
-  const handleFile = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setBusy(true)
-    setError(null)
-    try {
-      const newUrl = await uploadScenarioMedia(scenarioId, fileName, file)
-      await onUrlChange(fileName, newUrl)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-      e.target.value = ''
-    }
-  }
 
-  const handleDelete = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await deleteScenarioMedia(scenarioId, fileName)
-      await onUrlChange(fileName, null)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const frame = { width: '100%', borderRadius: 'var(--radius)', border: '1px solid var(--line)', display: 'block' }
-  return (
-    <div>
-      {url &&
-        (kind === 'video' ? (
-          <video controls src={url} style={{ ...frame, background: '#000' }} />
-        ) : kind === 'audio' ? (
-          <audio controls src={url} style={{ width: '100%', display: 'block' }} />
-        ) : (
-          <img src={url} alt="" style={frame} />
-        ))}
-      {url ? (
-        <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
-          <span className="pill pill-solid">{label}</span>
-          <code style={{ fontSize: 11, color: 'var(--ink-dim)' }}>{fileName}</code>
-          <label className="row" style={{ fontSize: 11, gap: 4 }}>
-            <span className="dim">교체:</span>
-            <input type="file" accept={accept} onChange={handleFile} disabled={busy} style={{ fontSize: 11 }} />
-          </label>
-          <button onClick={handleDelete} disabled={busy} style={{ fontSize: 11, padding: '3px 8px', color: 'var(--blood-light)' }}>
-            삭제
-          </button>
-          {busy && <span style={{ fontSize: 11, color: 'var(--gold-light)' }}>업로드 중...</span>}
-        </div>
-      ) : (
-        <label
-          className="row"
-          style={{
-            gap: 8, alignItems: 'center', flexWrap: 'wrap', cursor: 'pointer',
-            border: '1px dashed rgba(201,162,39,.45)', borderRadius: 'var(--radius)', padding: '9px 12px',
-          }}
-        >
-          <span className="pill pill-muted">{label}</span>
-          <code style={{ fontSize: 11, color: 'var(--ink-dim)' }}>{fileName}</code>
-          <input type="file" accept={accept} onChange={handleFile} disabled={busy} style={{ fontSize: 11 }} />
-          {busy && <span style={{ fontSize: 11, color: 'var(--gold-light)' }}>업로드 중...</span>}
-        </label>
-      )}
-      {error && <p style={{ color: 'var(--blood-light)', fontSize: 11, margin: '4px 0 0' }}>{error}</p>}
-    </div>
-  )
-}
-
-// 플레이 화면과 같은 문단처럼 보이다가, 편집 모드에서만 점선 입력칸이 되는 글.
-function EditableText({ value, onChange, editMode, fontSize = 14, dim, placeholder }) {
-  if (!editMode) {
-    return (
-      <p className={dim ? 'dim' : undefined} style={{ margin: 0, fontSize, lineHeight: 1.85, whiteSpace: 'pre-wrap' }}>
-        {value || placeholder}
-      </p>
-    )
-  }
-  const rows = Math.max(2, Math.ceil(String(value ?? '').length / 55))
-  return (
-    <textarea
-      value={value ?? ''}
-      rows={rows}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      style={{
-        width: '100%', boxSizing: 'border-box', background: 'rgba(255,255,255,.03)',
-        border: '1px dashed rgba(201,162,39,.45)', borderRadius: 6, color: 'inherit',
-        fontFamily: 'inherit', fontSize, lineHeight: 1.8, padding: '6px 9px', resize: 'vertical',
-        opacity: dim ? 0.8 : 1,
-      }}
-    />
-  )
-}
-
-// 이름·라벨처럼 한 줄짜리 글의 제자리 편집.
-function EditableLine({ value, onChange, editMode, style, placeholder }) {
-  if (!editMode) return <span style={style}>{value || placeholder}</span>
-  return (
-    <input
-      value={value ?? ''}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      style={{
-        background: 'rgba(255,255,255,.03)', border: '1px dashed rgba(201,162,39,.45)', borderRadius: 4,
-        color: 'inherit', fontFamily: 'inherit', padding: '2px 7px', ...style,
-      }}
-    />
-  )
-}
 
 // 돋보기 위치 지정 — 업로드된 포스터/영상 위를 클릭해 각 조사 지점(사실·혼란)의
 // 좌표(hotspot x·y, 화면 비율 0~1)를 찍는다. 좌표가 찍힌 지점은 플레이 화면에서
@@ -990,16 +870,9 @@ function TimedHotspotPlacer({ loc, mediaUrls, onChangeLoc, inspectMode, onInspec
   )
 }
 
+
 // 조사 모드 플레이형 편집 — 학생 화면 흐름(시작→장소→결정→시간표→보고서→결말→성찰)대로
 // 점선 칸의 글을 바로 고치고, 미디어 자리에 파일을 올린다.
-function setIn(obj, path, value) {
-  const copy = JSON.parse(JSON.stringify(obj))
-  let o = copy
-  for (let i = 0; i < path.length - 1; i++) o = o[path[i]] ??= typeof path[i + 1] === 'number' ? [] : {}
-  o[path[path.length - 1]] = value
-  return copy
-}
-
 function InvestigationPlayEditor({ draft, onChange, slotProps }) {
   const [sec, setSec] = useState('start')
   const set = (path) => (v) => onChange(setIn(draft, path, v))
@@ -1264,73 +1137,6 @@ function InvestigationPlayEditor({ draft, onChange, slotProps }) {
         </>
       )}
     </>
-  )
-}
-
-// TRPG 편집기 — 관리자 스위치(AI 개인 에필로그·게스트)와 미디어 슬롯(M-xx, P-xx) 업로드.
-// 대본 자체는 JSON 편집으로 고친다. 미디어 슬롯 이름은 시나리오의 media 표를 그대로 쓴다.
-function TrpgEditorView({ draft, original, onChange, onSave, busy, saved, error }) {
-  const isDirty = JSON.stringify(draft) !== JSON.stringify(original)
-  const mediaUrls = draft.mediaUrls ?? {}
-  const handleMediaUrlChange = async (fileName, url) => {
-    const next = { ...mediaUrls }
-    if (url) next[fileName] = url
-    else delete next[fileName]
-    await updateScenarioFields(draft.scenarioId, { mediaUrls: next })
-    onChange({ ...draft, mediaUrls: next })
-  }
-  const toggle = async (key, value) => {
-    await updateScenarioFields(draft.scenarioId, { [key]: value })
-    onChange({ ...draft, [key]: value })
-  }
-  const media = Object.entries(draft.media ?? {})
-  const done = media.filter(([id]) => mediaUrls[id]).length
-  const group = (id) => (id.startsWith('P-') ? '캐릭터 초상' : id.startsWith('M-9') ? '비밀 시트 배경' : '장면 미디어')
-  const groups = [...new Set(media.map(([id]) => group(id)))]
-  return (
-    <div className="page">
-      <Masthead showBack />
-      <div className="card row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ fontSize: 13 }}><span className="dim">TRPG 편집</span> · <strong>{draft.meta?.title ?? draft.scenarioId}</strong></div>
-        <button className="primary" onClick={onSave} disabled={!isDirty || busy} style={{ fontSize: 12, padding: '5px 12px' }}>
-          {busy ? '저장 중...' : saved ? '저장됨' : '변경사항 저장'}
-        </button>
-      </div>
-      {error && <p style={{ color: 'var(--blood-light)', fontSize: 12 }}>{error}</p>}
-      <div className="card col">
-        <strong style={{ fontSize: 14 }}>관리자 스위치 (누르면 바로 저장)</strong>
-        <label className="row" style={{ gap: 8, fontSize: 13 }}>
-          <input type="checkbox" checked={draft.aiEnabled !== false} onChange={(e) => toggle('aiEnabled', e.target.checked)} />
-          AI 개인 에필로그 — 엔딩에서 학생이 쓴 글·고른 길에 맞춘 문단을 자동으로 만듭니다. 끄면 대본 에필로그가 나옵니다.
-        </label>
-        <label className="row" style={{ gap: 8, fontSize: 13 }}>
-          <input type="checkbox" checked={draft.guestAllowed !== false} onChange={(e) => toggle('guestAllowed', e.target.checked)} />
-          게스트 허용 — 학교 코드 없이도(익명) 방을 만들고 AI 에필로그를 받을 수 있습니다.
-        </label>
-        <a href={`${window.location.origin}${window.location.pathname}#/trpg/${draft.scenarioId}`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--gold-light)', fontSize: 13 }}>실제 플레이 화면 열기 →</a>
-      </div>
-      <div className="card col">
-        <strong style={{ fontSize: 14 }}>소개 글</strong>
-        <label className="col" style={{ gap: 3, fontSize: 12 }}>
-          <span className="dim">제목</span>
-          <input value={draft.meta?.title ?? ''} onChange={(e) => onChange({ ...draft, meta: { ...draft.meta, title: e.target.value } })} />
-        </label>
-        <label className="col" style={{ gap: 3, fontSize: 12 }}>
-          <span className="dim">한 줄 소개</span>
-          <textarea rows={2} value={draft.meta?.subtitle ?? ''} onChange={(e) => onChange({ ...draft, meta: { ...draft.meta, subtitle: e.target.value } })} />
-        </label>
-        <p className="dim" style={{ fontSize: 11, margin: 0 }}>대본·캐릭터·엔딩은 관리자 목록의 'JSON 편집'으로 고칩니다.</p>
-      </div>
-      <p className="dim" style={{ fontSize: 12 }}>미디어 업로드됨 {done}/{media.length} — 비어 있는 자리는 플레이 화면에 이름표만 보입니다.</p>
-      {groups.map((g) => (
-        <div key={g} className="card col">
-          <strong style={{ fontSize: 14 }}>{g}</strong>
-          {media.filter(([id]) => group(id) === g).map(([id, m]) => (
-            <MediaSlot key={id} scenarioId={draft.scenarioId} mediaUrls={mediaUrls} onUrlChange={handleMediaUrlChange} kind={m.kind === 'video' ? 'video' : 'image'} label={`${id} · ${m.label}`} fileName={id} />
-          ))}
-        </div>
-      ))}
-    </div>
   )
 }
 
@@ -1921,7 +1727,7 @@ function EditorInner({ scenarioId }) {
 
   if (draft.contentType === 'trpg') {
     return (
-      <TrpgEditorView
+      <TrpgPlayEditor
         draft={draft}
         original={original}
         onChange={(next) => { setDraft(next); setSaved(false) }}
