@@ -161,6 +161,25 @@ function trpg(s, E, W) {
     need(c.portrait, c.id); need(c.sheetMedia, c.id); need(c.epilogueMedia, c.id)
     if (!c.mask || !(c.face || c.faceChoice)) E(`${c.id}: mask와 face(또는 faceChoice)가 필요합니다`)
     if (!Array.isArray(c.epilogue) || c.epilogue.length !== 2) E(`${c.id}: epilogue는 [고백함, 안 함] 두 문단`)
+    const pros = [c.prologue, ...Object.values(c.variants ?? {}).map((v) => v.prologue)].filter(Boolean)
+    for (const pr of pros) {
+      if (!Array.isArray(pr.pages) || !pr.pages.length) E(`${c.id}: prologue.pages가 비었습니다`)
+      const keys = new Set()
+      for (const pg of pr.pages ?? []) for (const b of pg.blocks ?? []) {
+        if (!['p', 'choice', 'input'].includes(b.t)) E(`${c.id}: prologue 블록 종류 ${b.t}`)
+        if (b.t === 'choice' && !(b.key && (b.options ?? []).length >= 2)) E(`${c.id}: prologue 고르기에는 key와 보기 2개 이상`)
+        if (b.t === 'input' && !(b.key && b.default)) E(`${c.id}: prologue 쓰기에는 key와 default가 필요합니다`)
+        if (b.key) keys.add(b.key)
+      }
+      for (const [k, ln] of Object.entries(pr.lines ?? {})) if (!keys.has(ln.by)) E(`${c.id}: prologue.lines.${k}의 by(${ln.by})가 고르기 key가 아닙니다`)
+    }
+  }
+  // {pro.캐릭터.키}가 실제 프롤로그의 key나 lines를 가리키는지
+  for (const m of JSON.stringify(s).matchAll(/\{pro\.(\w+)\.(\w+)\}/g)) {
+    const c = (s.characters ?? []).find((x) => x.id === m[1])
+    const prs = c ? [c.prologue, ...Object.values(c.variants ?? {}).map((v) => v.prologue)].filter(Boolean) : []
+    const ok = prs.some((pr) => pr.lines?.[m[2]] || (pr.pages ?? []).some((pg) => (pg.blocks ?? []).some((b) => b.key === m[2])))
+    if (!ok) E(`${m[0]}: 그런 캐릭터·프롤로그 key가 없습니다`)
   }
   for (const n of s.meta?.supportedPlayerCounts ?? []) {
     const active = new Set((s.characters ?? []).filter((c) => (c.minPlayers ?? 0) <= n).map((c) => c.id))

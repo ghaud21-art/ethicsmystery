@@ -25,6 +25,8 @@ function buildEpiloguePrompt({ scenario, character, data }) {
     inputs.broadcast ? `방송실에서 남긴 말: 「${clip(inputs.broadcast)}」` : '',
     inputs.leave ? `2학년에 내려놓고 싶은 것: 「${clip(inputs.leave)}」` : '',
     inputs.take ? `3학년에도 지키고 싶은 것: 「${clip(inputs.take)}」` : '',
+    // 개인 프롤로그(본편 전에 혼자 읽은 이 캐릭터의 지난 일 년)에서 고른 것·쓴 것
+    ...(Array.isArray(data.prologue) ? data.prologue.slice(0, 6).map((t) => `프롤로그에서 — ${typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, 120) : ''}`) : []),
   ].filter(Boolean)
 
   return `너는 고등학교 2학년 학생들이 함께 한 탁상 역할극 '${scenario.meta?.title ?? ''}'의 마지막 장면을 쓰는 작가다.

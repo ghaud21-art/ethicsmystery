@@ -1,5 +1,7 @@
 """《종이 울리지 않는 학교》 → trpg-1.0 JSON"""
-import json, sys
+import json, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from prologues import PROLOGUES, VARIANTS  # 개인 프롤로그(캐릭터를 고른 뒤 혼자 읽는 이야기)
 
 def R(text, **kw): return {"t": "read", "text": text, **kw}           # 【낭독】
 def G(text, **kw): return {"t": "guide", "text": text, **kw}          # 〔진행〕
@@ -26,7 +28,8 @@ characters = [
        confessLine="나 사실 하나도 안 괜찮았어. 내년엔 못 하겠어. 추천서, 내가 찢었어.",
        mask=dict(name="괜찮아, 내가 할게", text="장면마다 1회, 다른 사람의 판정을 내가 대신 굴린다(내 능력치 적용).", effect="proxyRoll", per="scene", uses=1),
        face=dict(name="도와줘", text="내 판정에 두 사람의 도움(+2)을 받을 수 있다.", effect="doubleHelp"),
-       roofLine="한결은 주머니에서 종잇조각을 꺼냈다. 찢어진 추천서였다. \"괜찮다고 한 거, 거의 다 거짓말이었어.\" 처음으로 한결이 누군가의 어깨에 기댔다.",
+       roofLine="한결은 주머니에서 종잇조각을 꺼냈다. 찢어진 추천서였다. \"괜찮다고 한 거, 거의 다 거짓말이었어. {pro.hangyeol.c1line}\" 한참 있다가 한마디를 더 했다. {pro.hangyeol.c2line} 처음으로 한결이 누군가의 어깨에 기댔다.",
+       confessTail="그리고 한결은 일 년 동안 삼켜 온 말을 했다. 「{pro.hangyeol.say}」",
        epilogue=["한결은 3학년 반장 선거에 나가지 않았다. 대신 누가 힘들어 보이면 먼저 알아본다. 겪어 봐서 안다.",
                  "한결은 올해도 \"괜찮아\"라고 말한다. 다만 그 말을 할 때마다 옥상에서 들은 다른 사람들의 목소리가 생각난다."]),
   dict(id="seojin", name="서진", minPlayers=5, portrait="P-02", sheetMedia="M-91",
@@ -40,9 +43,9 @@ characters = [
        confessLine="나 성적 떨어졌어. 두 번 연속으로. 왜 그런지도 모르겠어. 성적표, 도서관에 숨겼어.",
        mask=dict(name="정답은 이거야", text="게임 중 2회, 조사 판정을 굴리지 않고 성공시킨다.", effect="autoInvestigate", per="game", uses=2),
        face=dict(name="나도 모르겠어", text="누군가 판정에 실패했을 때 1회, 다시 굴리게 해 준다.", effect="rerollOther", per="game", uses=1),
-       roofLine="서진은 한참 난간을 보다가 말했다. \"나도 몰라. 왜 떨어지는지.\" 서진이 모른다고 말하는 것을 다들 처음 들었다. 이상하게도 그 말이 서진이 한 말 중에 제일 믿음직했다.",
-       epilogue=["서진은 스터디에서 처음으로 \"이건 나도 모르겠다, 같이 보자\"고 했다. 그날 스터디는 평소보다 길었다.",
-                 "서진의 성적표는 아직 도서관 책 사이에 있다. 언젠가 그 책을 빌리는 사람이 생기기 전에 꺼내러 갈 생각이다."]),
+       roofLine="서진은 한참 난간을 보다가 말했다. \"나도 몰라. 왜 떨어지는지. {pro.seojin.c1line}\" 서진이 모른다고 말하는 것을 다들 처음 들었다. 이상하게도 그 말이 서진이 한 말 중에 제일 믿음직했다.",
+       epilogue=["서진은 스터디에서 처음으로 \"이건 나도 모르겠다, 같이 보자\"고 했다. {pro.seojin.c2epi} 그날 스터디는 평소보다 길었다.",
+                 "서진의 성적표는 아직 도서관 『{pro.seojin.book}』 사이에 있다. 언젠가 그 책을 빌리는 사람이 생기기 전에 꺼내러 갈 생각이다."]),
   dict(id="doa", name="도아", minPlayers=5, portrait="P-03", sheetMedia="M-92",
        intro="건반 치는 밴드부", catchphrase="봄 공연? 당연히 하지.", stats=dict(courage=3, care=1, grit=2), leads="음악실", fit="과감하게 먼저 나서는 사람",
        look="음악 하는 애. 축제 때 건반을 쳤다. 내년 봄 공연에서 친구들과 합주하기로 약속했다.",
@@ -54,8 +57,8 @@ characters = [
        confessLine="나 음악 그만둬. 학원도 끊었어. 봄 공연 못 해. 피아노, 내가 잠갔어.",
        mask=dict(name="원래 잘하니까", text="게임 중 1회, 굴린 주사위를 6으로 친다.", effect="setSix", per="game", uses=1),
        face=dict(name="여기까지야", text="1회, 선택 때문에 불빛이 내려가는 것을 막는다.", effect="blockLightLoss", per="game", uses=1),
-       roofLine="도아는 열쇠를 난간 위에 올려놓았다. \"그만두는 거야. 도망치는 건 아니고.\" 누군가 \"알아\"라고 했다. 도아는 그 한마디에 울었다.",
-       epilogue=["도아는 봄 공연에서 건반을 치지 않았다. 객석 맨 앞줄에서 가장 크게 박수를 쳤다. 피아노 열쇠는 음악 선생님께 돌려드렸다.",
+       roofLine="도아는 열쇠를 난간 위에 올려놓았다. \"그만두는 거야. 도망치는 건 아니고. {pro.doa.c1line}\" 누군가 \"알아\"라고 했다. 도아는 그 한마디에 울었다.",
+       epilogue=["도아는 봄 공연에서 건반을 치지 않았다. 객석 맨 앞줄에서 가장 크게 박수를 쳤다. 다들 돌아간 뒤 빈 음악실에서 〈{pro.doa.song}〉 한 곡을 쳤고, 피아노 열쇠는 그다음에 음악 선생님께 돌려드렸다.",
                  "도아의 주머니에는 아직 열쇠가 있다. 돌려줘야 한다는 것은 안다. 그날 음악실에서 들은 소리가 자꾸 생각난다."]),
   dict(id="jaei", name="재이", minPlayers=5, portrait="P-04", sheetMedia="M-93",
        intro="조용해지면 먼저 웃기는 방송부", catchphrase="분위기 왜 이래. 내가 살릴게.", stats=dict(courage=3, care=2, grit=1), leads="방송실", fit="말하는 것을 좋아하고 연기에 자신 있는 사람",
@@ -68,7 +71,7 @@ characters = [
        confessLine="나 사실 안 웃겨. 아니, 웃기고 싶지 않을 때가 더 많아. 방송 장치, 내가 껐어.",
        mask=dict(name="에이, 농담이지", text="게임 중 1회, 누군가의 실패(본인 포함)를 없던 일로 한다.", effect="cancelFail", per="game", uses=1),
        face=dict(name="진심인데", text="다른 사람의 고백 판정에 +2를 준다(장면당 1회).", effect="confessPlus2", per="scene", uses=1),
-       roofLine="재이는 웃지 않고 말했다. 재이가 웃지 않고 끝까지 말하는 것을 본 사람은 없었다. 말이 끝난 뒤에도 아무도 자리를 뜨지 않았다. 재이는 그제야 조금 웃었다.",
+       roofLine="재이는 웃지 않고 말했다. \"가을에 누가 진지한 얘기를 하다가 멈췄어. 나한테 이런 얘기 좀 그렇지, 웃긴 얘기나 해 줘, 그러더라. {pro.jaei.c1line}\" 재이가 웃지 않고 끝까지 말하는 것을 본 사람은 없었다. 말이 끝난 뒤에도 아무도 자리를 뜨지 않았다. 재이는 그제야 조금 웃었다.",
        epilogue=["재이는 여전히 웃긴다. 달라진 것은 가끔 웃기지 않는 말도 한다는 것이고, 그래도 자리가 비지 않는다는 것이다.",
                  "재이는 올해도 분위기를 살린다. 방송실 앞을 지날 때만 조금 조용해진다."],
        variants={"5": dict(
@@ -77,7 +80,8 @@ characters = [
            lose="내일이 오면 또 1년을 웃겨야 한다. 말하면 분위기 메이커 자리를 잃고 징계를 받을 수 있으며, 같이 다니던 무리와 반이 갈린다.",
            faceChoice=[dict(name="진심인데", text="다른 사람의 고백 판정에 +2를 준다(장면당 1회).", effect="confessPlus2", per="scene", uses=1),
                        dict(name="나는 이쪽", text="1회, 결정권자의 선택에 이의를 걸어 다시 토론하게 한다.", effect="objectDecision", per="game", uses=1)],
-           epilogueTail="재이는 조사서를 냈다. 같이 다니던 무리와 반이 갈렸지만, 점심은 같이 먹는다.")}),
+           look="늘 웃긴다. 방송부. 조용해지면 먼저 농담을 던진다. 같이 다니는 무리의 한가운데에 늘 있다.",
+           epilogueTail="재이는 조사서를 냈다. '{pro.jaei.want}'에 가까운 과목들이다. 같이 다니던 무리와 반이 갈렸지만, 점심은 같이 먹는다.")}),
   dict(id="eden", name="이든", minPlayers=7, portrait="P-05", sheetMedia="M-94",
        intro="누구와도 잘 지내는 무던한 애", catchphrase="난 상관없어.", stats=dict(courage=2, care=1, grit=3), leads="옥상", fit="한 발 물러서서 지켜보다 결정적일 때 움직이는 사람",
        look="무던하다. 어디에나 잘 섞이고 누구와도 싸우지 않는다. 뭘 물어도 \"아무거나\"라고 한다.",
@@ -89,9 +93,9 @@ characters = [
        confessLine="나 3월에 여기 없어. 전학 가. 말 안 하고 가려고 했어. 사물함, 벌써 비웠어.",
        mask=dict(name="난 상관없어", text="실패의 대가로 생기는 상태('지침', '삼킨 말')를 받지 않는다.", effect="immuneStatus", per="passive"),
        face=dict(name="기억해 줘", text="옥상에서 1회, 한 사람의 고백을 굴리지 않고 성공시킨다.", effect="autoConfess", per="game", uses=1),
-       roofLine="\"나 3월에 없어.\" 이든은 그 말을 아주 평범하게 했다. 평범하게 말하려고 오래 연습한 사람처럼. \"그래서 오늘이 좀 길었으면 했어.\"",
+       roofLine="\"나 3월에 없어.\" 이든은 그 말을 아주 평범하게 했다. 평범하게 말하려고 오래 연습한 사람처럼. \"그래서 오늘이 좀 길었으면 했어.\" {pro.eden.noteLine}",
        epilogue=["이든은 3월에 다른 교문 앞에 서 있다. 휴대폰에는 단체방이 하나 생겼다. 방 이름은 '4시 27분'이다.",
-                 "이든은 3월에 다른 교문 앞에 서 있다. 인사 없이 떠났다. 사물함에는 쪽지 한 장을 남겼다. 누가 열어 볼지는 모른다."]),
+                 "이든은 3월에 다른 교문 앞에 서 있다. 인사 없이 떠났다. {pro.eden.noteEpi}"]),
   dict(id="haram", name="하람", minPlayers=6, portrait="P-06", sheetMedia="M-95",
        intro="늘 재이 옆에 있는 단짝", catchphrase="나도 그거.", stats=dict(courage=2, care=3, grit=1), leads="프롤로그", fit="다른 사람의 마음을 잘 살피는 사람",
        look="재이 옆에 늘 있다. 메뉴도, 동아리도, 자리도 재이와 같은 것을 고른다.",
@@ -100,12 +104,12 @@ characters = [
        lose="내일이 오면 조사서를 내야 한다. 말하면 단짝이라는 자리가 흔들린다. 재이는 배신이라고 느낄 수 있다.",
        keep="재이 옆자리", coop="다른 것을 골라도 친구일 수 있는지 알고 싶다.",
        saw="교실로 돌아오는 길에 옥상으로 가는 계단에 은우가 앉아 있는 것을 봤다. 손에 뭔가를 꼭 쥐고 있었다.",
-       confessLine="재이야, 나 너랑 다른 과목 하고 싶어. 조사서 못 냈어. 반 갈릴까 봐.",
+       confessLine="재이야, 나 {pro.haram.want} 하고 싶어. 그래서 너랑 다른 과목 골라야 해. 조사서 못 냈어. 반 갈릴까 봐.",
        mask=dict(name="나도 그거", text="게임 중 2회, 다른 사람의 능력치를 빌려서 굴린다.", effect="borrowStat", per="game", uses=2),
        face=dict(name="나는 이쪽", text="1회, 결정권자의 선택에 이의를 걸어 다시 토론하게 한다.", effect="objectDecision", per="game", uses=1),
-       roofLine="하람은 가방에서 접힌 조사서를 꺼냈다. 펴는 데 한참 걸렸다. \"나 다른 거 하고 싶어.\" 재이 쪽은 보지 못했다.",
+       roofLine="하람은 가방에서 접힌 조사서를 꺼냈다. 펴는 데 한참 걸렸다. {pro.haram.paper} \"나 {pro.haram.want} 하고 싶어.\" 재이 쪽은 보지 못했다.",
        roofLineIf=dict(confessed="jaei", text="재이가 먼저 말했다. \"야, 그걸 왜 이제 말해. 해. 반 갈려도 점심은 같이 먹어.\""),
-       epilogue=["하람은 조사서를 냈다. 재이와 반이 갈렸다. 점심은 같이 먹는다.",
+       epilogue=["하람은 조사서를 냈다. '{pro.haram.want}'에 가까운 과목들이다. 재이와 반이 갈렸다. 점심은 같이 먹는다.",
                  "하람은 재이와 같은 과목을 골랐다. 접어 둔 조사서는 버리지 않았다. 수정 기간이 한 번 더 있다고 들었다."]),
   dict(id="eunwoo", name="은우", minPlayers=5, portrait="P-07", sheetMedia="M-96",
        intro="있는 듯 없는 듯 조용한 애", catchphrase="……", stats=dict(courage=1, care=3, grit=2), leads="마지막 답안", fit="말을 많이 하지 않아도 되는 역할이 편한 사람",
@@ -118,8 +122,8 @@ characters = [
        confessLine="나는… 이게 안 끝났으면 했어. 너희랑 같이 있는 게 처음이라서. 옥상 열쇠, 나한테 있어.",
        mask=dict(name="……", text="1회, 나를 향한 질문이나 지목을 대답 없이 넘긴다.", effect="skipQuestion", per="game", uses=1),
        face=dict(name="같이 가자", text="최종 투표에서 1회, 재투표를 요청할 수 있다.", effect="revote", per="game", uses=1),
-       roofLine="은우의 목소리는 작아서 다들 한 걸음씩 다가가야 했다. \"이게… 안 끝났으면 했어. 같이 있는 게 처음이라서.\" 그렇게 해서 {N}명이 옥상 한가운데 모여 서게 되었다.",
-       epilogue=["은우는 옥상 열쇠를 교무실에 돌려놓았다. 이제 올라갈 때는 누군가에게 같이 가자고 말하면 된다.",
+       roofLine="은우의 목소리는 작아서 다들 한 걸음씩 다가가야 했다. \"점심시간마다 여기 있었어. '{pro.eunwoo.routine}', 그런 거 하면서. {pro.eunwoo.called} 이게… 안 끝났으면 했어. 같이 있는 게 처음이라서.\" 그렇게 해서 {N}명이 옥상 한가운데 모여 서게 되었다.",
+       epilogue=["은우는 옥상 열쇠를 교무실에 돌려놓았다. 이제 올라갈 때는 누군가에게 같이 가자고 말하면 된다. 같이 올라가면 '{pro.eunwoo.routine}'도 둘이서 할 수 있다.",
                  "은우의 주머니에는 아직 열쇠가 있다. 다만 이제는 그 문 앞에 여럿이 서 있던 날을 안다."],
        variants={
          "6": dict(at427="사물함을 전부 비운 뒤, 옥상 계단에 앉아 있었다. 쇼핑백이 옆에 있다. 손에는 옥상 문 열쇠가 있다.",
@@ -188,6 +192,7 @@ scenes = [
       OPT("B", "칠판에 각자 '오늘 하지 못한 말'을 한 줄씩 쓴다", [
         M("M-13"),
         R("분필을 돌렸다. 한 사람씩 나가 한 줄을 썼다. 길게 쓴 사람도 있고, 세 글자만 쓴 사람도 있다. 서로의 문장을 소리 내어 읽지는 않았다."),
+        {"t": "private", "for": "hangyeol", "text": "분필을 쥐자 떠오르는 말이 있다. 「{pro.hangyeol.say}」 일 년 동안 '괜찮아' 대신 하고 싶었던 말이다. 그대로 쓸지, 다른 말을 쓸지는 당신이 정한다.", "note": "한결의 화면에만 보입니다."},
         G("각자 캐릭터로서 '오늘 하지 못한 말' 한 줄을 말하거나, \"썼다\"고만 해도 됩니다."),
         {"t": "pause", "label": "다 썼어요 →"},
         R("마지막 사람이 분필을 내려놓자 칠판 위쪽의 날짜가 흐려졌다. 지우지도 않았는데 저절로 지워졌다."),
@@ -204,6 +209,7 @@ scenes = [
   dict(id="library", title="장소 2 — 도서관", place="도서관", minutes=13, decider={"7": "seojin", "6": "seojin", "5": "seojin"}, beats=[
     M("M-20"),
     R("도서관은 조용했다. 원래 조용한 곳이지만 오늘은 책장 넘기는 소리조차 없다. 대출대의 도장은 오늘 날짜에 맞춰져 있다."),
+    {"t": "private", "for": "seojin", "text": "『{pro.seojin.book}』. 아까 성적표를 끼워 둔 그 책이 같은 서가, 손 닿는 곳에 꽂혀 있다.", "note": "서진의 화면에만 보입니다."},
     R("가장 안쪽 서가에 처음 보는 칸이 있다. 책이 {N}권 꽂혀 있다. 제목은 없고, 책등에 이름이 적혀 있다. 우리 이름이다."),
     R("한 권을 꺼내 펼친다. 앞부분은 빽빽하다. 올해의 일들이다. 중간부터는 백지다. 내년이다. 그런데 맨 마지막 쪽에만 글씨가 비친다."),
     M("M-21"),
@@ -247,6 +253,7 @@ scenes = [
       OPT("A", "지금 여기서 끝까지 연주한다 (도아가 열쇠를 꺼내야 한다)", [
         M("M-31"),
         R("도아가 주머니에서 열쇠를 꺼냈다. 왜 갖고 있는지 묻는 사람은 없었다. 아직은."),
+        R("뚜껑을 열자 도아가 먼저 한 곡을 쳤다. 〈{pro.doa.song}〉. 아무도 모르는 곡이었다. 곡이 끝나고도 도아는 한동안 건반 위에서 손을 떼지 않았다."),
         CHECK("music_play", "all", ["grit", "courage"], 5, majority=True, note="전원 버팀 또는 용기 판정(높은 쪽). 악기를 못 다뤄도 됩니다. 박자를 치거나 흥얼거려도 연주입니다.",
               success=[R("틀린 음이 절반이었다. 박자는 세 번 무너졌다. 그래도 악보가 끊긴 곳을 지나 아무도 모르는 뒷부분까지 갔다. 그 부분은 우리가 지어낸 것이다. 끝났을 때 누군가 웃었고, 웃음이 옮았다."), FX(V("bond", 2))],
               fail=[R("몇 마디 못 가서 멈췄다. 다시 했고, 또 멈췄다. 끝까지 가지는 못했다. 그래도 피아노 뚜껑은 열려 있다."), FX(V("bond", 1))]),
@@ -255,11 +262,13 @@ scenes = [
       ]),
       OPT("B", "악보를 미완성인 채 두고 간다", [
         M("M-32"),
+        R("{pro.doa.c2music}"),
         R("악보는 그 자리에 두기로 했다. 미완성인 채로. 누군가 필통에서 연필 한 자루를 꺼내 악보 위에 올려놓았다. 다음에 올 사람이 이어 쓸 수 있게. 그 사람이 우리가 아니어도."),
         FX(V("clock", 1)),
       ]),
       OPT("C", "악보를 다른 사람에게 넘긴다 (도아가 누구에게 줄지 고른다)", [
         M("M-33"),
+        R("{pro.doa.c2music}"),
         R("도아는 악보를 접어 {target}에게 내밀었다. \"네가 갖고 있어.\" 이유는 말하지 않았다. {target}은 악보를 받아 가방 앞주머니에 넣었다. 구겨지지 않게."),
         FX(V("clock", 1), V("bond", 1), {"flag": "scoreReceiver", "set": "{target}"}),
       ], pick="character"),
@@ -271,11 +280,12 @@ scenes = [
     M("M-40"),
     R("방송실은 좁다. 의자 두 개, 마이크 하나, 버튼이 빼곡한 장비. 마이크 옆 작은 화면에 기록이 떠 있다. '16:27 종례 방송 — 수동 해제.'"),
     R("누군가 종례 방송을 손으로 껐다. 4시 27분에."),
+    {"t": "private", "for": "jaei", "text": "{pro.jaei.c2room}", "note": "재이의 화면에만 보입니다."},
     CHECK("bc_look", "one", "care", 5, investigate=True, note="한 명이 살핌 판정.",
           success=[R("그런데 이상하다. 장비 옆 안내문에 이렇게 적혀 있다. '종은 본관 타종기에서 별도로 울림.' 방송을 껐다고 종이 멈추지는 않는다. 종이 울리지 않은 이유는 이것이 아니다.")],
           fail=[R("이거다. 누가 방송을 껐고, 그래서 종이 안 울린 거다. 그렇게 보인다.")]),
     R("마이크의 빨간 불이 깜박인다. 켜면 학교 전체에 목소리가 나간다. 들을 사람은 우리뿐이지만."),
-    {"t": "input", "key": "broadcast", "shared": True, "prompt": "이 학교에 한마디를 남긴다면? (실제로 방송될지는 지금부터의 선택에 달려 있습니다)", "placeholder": "예: 1년 동안 고마웠어", "default": "고마웠어."},
+    {"t": "input", "key": "broadcast", "shared": True, "prompt": "이 학교에 한마디를 남긴다면? (실제로 방송될지는 지금부터의 선택에 달려 있습니다)", "placeholder": "예: 1년 동안 고마웠어", "default": "고마웠어.", "defaultFor": {"jaei": "{pro.jaei.say}"}},
     CHOICE("bc_choice", "마이크 앞에서 무엇을 할까?", [
       OPT("A", "재이가 평소처럼 웃기는 방송을 한다", [
         M("M-41"),
@@ -308,6 +318,7 @@ scenes = [
       OPT("A", "은우가 열쇠를 내놓는다", [
         R("은우가 주머니에서 손을 뺐다. 손바닥 위에 열쇠가 있었다. 오래 쥐고 있어서 따뜻한 열쇠였다. 모두가 은우를 봤다."),
         G("왜 갖고 있었는지 물을 수 있습니다. 은우는 대답하거나, \"……\"로 한 번 넘길 수 있습니다."),
+        {"t": "private", "for": "eunwoo", "text": "누가 물으면 이렇게 말할 수 있다. {pro.eunwoo.keyHow} 말하지 않아도 된다.", "note": "은우의 화면에만 보입니다."},
         {"t": "pause", "label": "계속 →"},
       ]),
       OPT("B", "내놓지 않는다", [
@@ -317,6 +328,7 @@ scenes = [
       ]),
     ], decider="eunwoo"),
     M("M-51", byLight=True),
+    R("옥상에 올라서자 이든이 먼저 입을 열었다. {pro.eden.c1first}", **{"if": {"has": "eden"}}),
     R("옥상은 넓었다. 바람은 없었다. 안개는 학교 담장 바로 바깥까지 와 있고, 여기서는 그 위가 보인다."),
     R("안개 너머에 학교가 하나 더 있다. 우리 학교와 똑같이 생겼다. 다만 저쪽 운동장에는 발자국이 있고, 현관에는 '입학을 축하합니다' 현수막이 걸려 있다. 3월의 학교다."),
     R("저쪽 학교는 창마다 불이 켜져 있다.", **{"if": {"light": [4, 5]}}),
@@ -440,7 +452,12 @@ scenario = {
   },
 }
 
-for c in characters: c['epilogueMedia'] = f"M-81-{c['id']}"
+for c in characters:
+    c['epilogueMedia'] = f"M-81-{c['id']}"
+    c['prologue'] = PROLOGUES[c['id']]
+    for k, pv in VARIANTS.get(c['id'], {}).items():
+        c.setdefault('variants', {}).setdefault(k, {})['prologue'] = pv
+scenario['prologueEnabled'] = True
 
 def walk(x, p='$'):
     if isinstance(x, list):

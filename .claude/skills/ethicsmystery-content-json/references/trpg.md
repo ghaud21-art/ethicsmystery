@@ -33,6 +33,15 @@
 - `variants: {"5": {...}, "6": {...}}` — 인원수별 덮어쓰기(at427, hidden, saw, faceChoice, epilogueTail 등).
 - effect 코드(엔진 구현됨): `proxyRoll doubleHelp autoInvestigate rerollOther setSix blockLightLoss cancelFail confessPlus2 immuneStatus autoConfess borrowStat objectDecision skipQuestion revote`. 새 효과가 필요하면 엔진을 고쳐야 한다.
 
+## 개인 프롤로그 (선택)
+캐릭터를 고른 뒤 본편 전에 학생이 자기 화면에서 혼자 한 장씩 넘겨 읽는 이야기(캐릭터당 약 8분). 비밀 시트 내용을 이야기로 풀어 쓴 것.
+- 최상위 `prologueEnabled`(기본 true, 관리자 스위치).
+- 캐릭터 `prologue: { title, pages:[{title, blocks:[…]}], lines:{…} }`. 블록: `{t:'p', text, em?}` · `{t:'choice', key, prompt, options:[{id:'A', text}…]}` · `{t:'input', key, max, prompt, placeholder, default, note?}`.
+- 고른 것·쓴 것은 대본 어디서든 `{pro.<캐릭터id>.<key>}`로 쓴다. 쓰기는 그 글, 고르기는 고른 보기의 글. `lines.<이름> = {by:'c1', A:'…', B:'…', C:'…'}`를 두면 `{pro.id.이름}`이 고른 답에 맞는 문장이 된다(문장 안에 다른 `{pro…}`를 넣어도 됨).
+- 쓰인 곳: roofLine·confessLine·`confessTail`(고백 뒤에 붙는 한 줄)·epilogue·epilogueTail·read/private 문단. `private`에 `for:'<캐릭터id>'`를 주면 그 캐릭터 화면에만 보인다. input beat의 `defaultFor:{<id>:'{pro.…}'}`는 입력칸을 미리 채운다. 조건 `if:{has:'<id>'}`(그 캐릭터가 있는 인원일 때), `if:{pro:[id,key,값]}`.
+- 인원에 따라 다른 캐릭터를 겸하면 `variants["5"].prologue`로 판을 따로 둔다(다른 캐릭터를 목격하는 장면, 없는 캐릭터 언급을 꼭 맞출 것).
+- 프롤로그 선택은 대사의 결만 바꾸고 판정·엔딩 조건에는 쓰지 않는다. 입력 글은 조사(을/를)를 붙이지 말고 「」『』〈〉 '…' 따옴표로 감싼다.
+
 ## 장면
 `{id, title, place?, minutes, decider:{"7":charId,"6":…,"5":…}, beats:[…]}` — decider는 `"scene"` 결정권자. 텍스트의 `{N}`(인원), `{target}`(지목된 캐릭터)는 치환된다.
 

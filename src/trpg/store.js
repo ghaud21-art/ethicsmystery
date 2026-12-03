@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { ref, onValue, set, get, update, runTransaction, remove } from 'firebase/database'
 import { db } from '../firebase/firebaseConfig'
-import { newGame, reduce, activeChars } from './engine.js'
+import { newGame, reduce, activeChars, hasPrologue } from './engine.js'
 
 const ROOT = 'mysteryRooms'
 const roomRef = (code, sub = '') => ref(db, `${ROOT}/${code}${sub ? '/' + sub : ''}`)
@@ -42,6 +42,14 @@ export async function createTestRoom({ scenarioId, S, playerCount, uid }) {
       players[pid] = { name: k === 0 ? '선생님' : `테스트 ${k + 1}`, charId: c.id, joinedAt: Date.now() }
       claims[c.id] = pid
     })
+    // 개인 프롤로그가 있으면 프롤로그 단계(대기실)부터, 없으면 바로 이야기부터
+    if (hasPrologue(S)) {
+      await set(roomRef(code), {
+        meta: { scenarioId, hostUid: uid, playerCount, status: 'waiting', kind: 'trpg', test: true, createdAt: Date.now() },
+        players, claims,
+      })
+      return code
+    }
     const roster = Object.fromEntries(Object.entries(players).map(([u, p]) => [u, p.charId]))
     const trpg = JSON.parse(JSON.stringify(newGame(S, roster)))
     await set(roomRef(code), {
@@ -100,8 +108,15 @@ export function rosterOf(room) {
 
 export async function startTrpg(code, S, room) {
   const roster = rosterOf(room)
-  const st = newGame(S, roster)
+  const st = JSON.parse(JSON.stringify(newGame(S, roster, room.prologue)))
   await update(roomRef(code), { trpg: st, 'meta/status': 'playing', 'meta/startedAt': Date.now() })
+}
+
+// 개인 프롤로그 — 고른 것·쓴 것·읽은 쪽. 캐릭터별로 따로 저장한다.
+export async function savePrologue(code, charId, patch) {
+  const updates = {}
+  for (const [k, v] of Object.entries(patch)) updates[`prologue/${charId}/${k}`] = v
+  await update(roomRef(code), updates)
 }
 
 // 모든 행동은 여기로 — 트랜잭션 안에서 엔진의 reduce를 실행한다. 거절된 행동(null)은 아무것도 바꾸지 않는다.

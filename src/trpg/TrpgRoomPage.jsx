@@ -6,9 +6,10 @@ import { loadScenario } from '../engine/scenarioLoader.js'
 import { exportElementAsImage } from '../utils/html2canvasExport.js'
 import {
   activeChars, charOf, charName, deciderOf, abilityOf, abilityLeft, canUse, getBeat, norm, rollMods, confessTarget,
-  endingView, clean, hasCrisis, MAX_INPUT, epilogueMediaFor,
+  endingView, clean, hasCrisis, MAX_INPUT, epilogueMediaFor, subst, fillPro, fillPrologue, hasPrologue, proText,
 } from './engine.js'
 import { useTrpgRoom, claimChar, startTrpg, dispatch, usePrivate, finishRoom, deleteRoom } from './store.js'
+import PrologueReader from './PrologueReader.jsx'
 import { generateTrpgEpilogue } from '../firebase/functionsApi.js'
 import { submitMysteryResult } from '../mysteryroom/resultsApi.js'
 import './trpg.css'
@@ -92,8 +93,9 @@ function sceneLeadName(S, c, n) {
   return scenes.join(', ') || c.leads
 }
 
-function SecretSheet({ S, id, n, st }) {
+function SecretSheet({ S, id, n, st, pro }) {
   const c = charOf(S, id, n)
+  const P = st?.pro ?? pro ?? {}
   const ab = st ? abilityOf(S, st, id, n) : null
   const left = st ? abilityLeft(S, st, id, n) : null
   const cs = st?.chars?.[id]
@@ -117,7 +119,7 @@ function SecretSheet({ S, id, n, st }) {
           <div className={cs?.confessed ? 'on' : 'off'}><b>맨얼굴 특기 「{c.face.name}」</b> {c.face.text}{cs?.confessed && ab && left !== Infinity ? ` (남은 횟수 ${left})` : ''}</div>
         )}
       </div>
-      <p className="trpg-sheet-p dim"><b>고백한다면</b> “{c.confessLine}”</p>
+      <p className="trpg-sheet-p dim"><b>고백한다면</b> “{fillPro(S, n, P, c.confessLine)}”</p>
       {cs && Object.keys(cs.statuses ?? {}).length > 0 && (
         <p className="trpg-sheet-p">상태: {Object.keys(cs.statuses).map((k) => `${S.statuses[k]?.name}(${S.statuses[k]?.desc})`).join(', ')}</p>
       )}
@@ -132,7 +134,7 @@ function SecretSheet({ S, id, n, st }) {
 }
 
 // ───────── 대본 ─────────
-function ScriptLog({ S, st, room, mode, sceneIdx }) {
+function ScriptLog({ S, st, room, mode, sceneIdx, me }) {
   const players = room.players ?? {}
   const order = activeChars(S, st.n).map((c) => c.id)
   const readerOf = (i) => {
@@ -140,7 +142,8 @@ function ScriptLog({ S, st, room, mode, sceneIdx }) {
     const p = Object.values(players).find((x) => x.charId === cid)
     return p ? `${p.name}(${charName(S, cid)})` : charName(S, cid)
   }
-  const items = st.log.filter((l) => l.scene === sceneIdx)
+  // for가 붙은 개인 문장은 그 캐릭터 화면에만
+  const items = st.log.filter((l) => l.scene === sceneIdx && (!l.for || (mode !== 'screen' && l.for === me)))
   const endRef = useRef(null)
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -211,9 +214,11 @@ function ActionPanel({ S, st, room, uid, me, code, mine }) {
   useEffect(() => {
     setPick(null)
     setTarget('')
-    setText('')
+    // 프롤로그에서 쓴 글을 기본 문장으로 미리 채워 둔다(고쳐 쓸 수 있다)
+    const bb = a?.path ? getBeat(S, a.path) : null
+    setText(bb?.t === 'input' && bb.defaultFor?.[me] ? subst(S, st, bb.defaultFor[me]) : '')
     setMsg(null)
-  }, [a?.path])
+  }, [a?.path]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (st.pending?.type === 'blockLight') {
     return (
@@ -557,7 +562,21 @@ function templateParagraph(S, st, me) {
   const confessed = !!st.chars[me]?.confessed
   let p = c.epilogue[confessed ? 0 : 1]
   if (c.epilogueTail) p += ' ' + c.epilogueTail
-  return p
+  return subst(S, st, p)
+}
+
+// 개인 프롤로그에서 고른 것·쓴 것 — AI 에필로그에 참고로 보낸다
+function prologueSummary(S, st, me) {
+  const c = charOf(S, me, st.n)
+  const out = []
+  for (const pg of c?.prologue?.pages ?? []) {
+    for (const b of pg.blocks ?? []) {
+      if (b.t !== 'choice' && b.t !== 'input') continue
+      const v = proText(S, st.n, st.pro, me, b.key)
+      if (v) out.push(`${b.prompt} → ${v}`.slice(0, 160))
+    }
+  }
+  return out.slice(0, 6)
 }
 
 function PersonalEpilogue({ S, st, me, mine, scenarioId, room, code, uid }) {
@@ -572,7 +591,8 @@ function PersonalEpilogue({ S, st, me, mine, scenarioId, room, code, uid }) {
   const useAi = S.aiEnabled !== false
   useEffect(() => {
     if (!useAi || priv.aiParagraph || aiState !== 'idle') return
-    if (hasCrisis(priv.bookTitle, priv.leave, priv.take, st.broadcast?.[me])) {
+    const proLines = prologueSummary(S, st, me)
+    if (hasCrisis(priv.bookTitle, priv.leave, priv.take, st.broadcast?.[me], ...proLines)) {
       setAiState('skip')
       return
     }
@@ -583,6 +603,7 @@ function PersonalEpilogue({ S, st, me, mine, scenarioId, room, code, uid }) {
       unsolved: st.flags.unsolved ?? [], scoreReceived: st.flags.scoreReceiver === me,
       broadcastSent: (st.flags.broadcastSent ?? []).includes(me), playerCount: st.n,
       inputs: { bookTitle: priv.bookTitle ?? '', broadcast: st.broadcast?.[me] ?? '', leave: priv.leave ?? '', take: priv.take ?? '' },
+      prologue: proLines,
     }
     generateTrpgEpilogue(payload)
       .then(({ paragraph }) => {
@@ -671,19 +692,27 @@ function Reflection({ S, st, me, mine, cardRef, scenarioId, room, code, uid, par
 }
 
 // ───────── 대기실 ─────────
-function Lobby({ S, room, uid, code }) {
+// 캐릭터 고르기 → (개인 프롤로그를 혼자 읽음) → 방장이 이야기 시작.
+// 테스트 방에서는 모든 자리가 이미 채워져 있고, 위의 전환 막대로 캐릭터마다 프롤로그를 읽어 볼 수 있다.
+function Lobby({ S, room, uid, code, me: meOverride, testBar }) {
   const n = room.meta.playerCount
   const chars = activeChars(S, n)
   const players = room.players ?? {}
   const me = players[uid]
-  const myChar = me?.charId
+  const myChar = meOverride ?? me?.charId
+  const isTest = !!testBar
   const [err, setErr] = useState(null)
   const [busy, setBusy] = useState(false)
   const [showSheet, setShowSheet] = useState(true)
+  const [reading, setReading] = useState(false)
   const isHost = room.meta.hostUid === uid
+  const withPro = hasPrologue(S)
+  const proOf = (cid) => room.prologue?.[cid] ?? {}
+  const myPro = myChar ? proOf(myChar) : {}
   const takenBy = (cid) => Object.entries(players).find(([, p]) => p.charId === cid)
   const picked = Object.values(players).filter((p) => p.charId).length
   const ready = Object.keys(players).length === n && picked === n
+  const proDone = chars.filter((c) => takenBy(c.id) && proOf(c.id).done).length
   const pick = async (cid) => {
     setErr(null)
     setBusy(true)
@@ -696,48 +725,87 @@ function Lobby({ S, room, uid, code }) {
       setBusy(false)
     }
   }
+  const start = () => {
+    if (withPro && proDone < picked && !confirm(`아직 프롤로그를 읽는 사람이 있어요 (${proDone}/${picked}). 지금 시작할까요?\n고르지 않은 것은 기본값으로 정해집니다.`)) return
+    startTrpg(code, S, room)
+  }
+  const sheetOk = !withPro || myPro.done
+  if (reading && myChar) {
+    return (
+      <div className="page trpg-page">
+        {testBar}
+        <PrologueReader key={myChar} S={S} n={n} charId={myChar} data={myPro} code={code} onClose={() => setReading(false)} />
+      </div>
+    )
+  }
   return (
     <div className="page trpg-page">
       <Masthead showBack />
+      {testBar}
       <div className="kicker">TRPG · {S.meta.title}</div>
-      <h1 className="page-title">캐릭터 고르기</h1>
+      <h1 className="page-title">{myChar && withPro ? '캐릭터 · 개인 프롤로그' : '캐릭터 고르기'}</h1>
       <div className="page-title-rule" />
       <div className="card row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <span>방 코드 <b className="trpg-code">{code}</b> · {Object.keys(players).length}/{n}명 · 캐릭터 {picked}/{n}</span>
+        <span>방 코드 <b className="trpg-code">{code}</b> · {Object.keys(players).length}/{n}명 · 캐릭터 {picked}/{n}{withPro ? ` · 프롤로그 ${proDone}/${picked}` : ''}</span>
         <Link to={`/trpg/${room.meta.scenarioId}/${code}?screen=1`} target="_blank" className="dim" style={{ fontSize: 12 }}>모둠 공용 화면 열기 ↗</Link>
       </div>
-      <div className="card">
-        <strong style={{ fontSize: 13 }}>규칙 세 가지</strong>
-        <ol style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 13, lineHeight: 1.8 }}>{S.rules.map((r, i) => <li key={i}>{r}</li>)}</ol>
-      </div>
-      {myChar ? (
+      {!myChar && (
         <div className="card">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <strong>내 캐릭터: {charName(S, myChar)}</strong>
-            <button style={{ fontSize: 12 }} onClick={() => setShowSheet((v) => !v)}>{showSheet ? '비밀 시트 접기' : '비밀 시트 펼치기'}</button>
-          </div>
-          {showSheet && <SecretSheet S={S} id={myChar} n={n} />}
-          {!me.swapUsed ? (
-            <p className="dim" style={{ fontSize: 12 }}>비밀 시트를 읽고 불편하면, 이유를 말하지 않고 한 번 바꿀 수 있어요. 아래에서 남은 캐릭터를 고르세요.</p>
-          ) : <p className="dim" style={{ fontSize: 12 }}>캐릭터를 한 번 바꿨습니다.</p>}
+          <strong style={{ fontSize: 13 }}>규칙 세 가지</strong>
+          <ol style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 13, lineHeight: 1.8 }}>{S.rules.map((r, i) => <li key={i}>{r}</li>)}</ol>
         </div>
+      )}
+      {myChar ? (
+        <>
+          {withPro && (
+            <div className="trpg-pro-start">
+              <MediaThumb S={S} c={charOf(S, myChar, n)} />
+              <div style={{ flex: 1 }}>
+                <div className="kicker">개인 프롤로그 · 혼자 읽는 이야기</div>
+                <strong className="trpg-pro-start-title">{charName(S, myChar)} — 〈{charOf(S, myChar, n).prologue?.title ?? '4시 27분'}〉</strong>
+                <p className="dim" style={{ fontSize: 12.5, margin: '4px 0 8px' }}>
+                  {myPro.done ? '다 읽었어요. 다시 펼쳐 볼 수 있어요. 다른 사람들이 다 읽으면 이야기가 시작됩니다.' : '본편 전에, 이 캐릭터의 오늘까지를 내 화면에서 한 장씩 넘기며 읽습니다(약 8분). 중간에 고르고 쓰는 것이 본편과 엔딩에 다시 나옵니다.'}
+                </p>
+                <button className="primary" onClick={() => setReading(true)}>{myPro.done ? '프롤로그 다시 보기' : myPro.page ? '이어 읽기 →' : '프롤로그 읽기 →'}</button>
+              </div>
+            </div>
+          )}
+          <div className="card">
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <strong>{withPro ? '비밀 시트 (요약 카드)' : `내 캐릭터: ${charName(S, myChar)}`}</strong>
+              {sheetOk && <button style={{ fontSize: 12 }} onClick={() => setShowSheet((v) => !v)}>{showSheet ? '접기' : '펼치기'}</button>}
+            </div>
+            {!sheetOk ? (
+              <p className="dim" style={{ fontSize: 12.5 }}>프롤로그를 다 읽으면 이야기 속 내용이 요약 카드로 열립니다. 게임 중에도 위의 내 카드를 누르면 다시 볼 수 있어요.</p>
+            ) : showSheet && <SecretSheet S={S} id={myChar} n={n} pro={fillPrologue(S, n, room.prologue)} />}
+            {!isTest && (!me.swapUsed ? (
+              <p className="dim" style={{ fontSize: 12 }}>읽어 보고 불편하면, 이유를 말하지 않고 한 번 바꿀 수 있어요. 아래에서 남은 캐릭터를 고르세요.</p>
+            ) : <p className="dim" style={{ fontSize: 12 }}>캐릭터를 한 번 바꿨습니다.</p>)}
+          </div>
+        </>
       ) : <p className="dim">캐릭터 카드를 보고 한 명을 고르세요. 한 캐릭터는 한 사람만 고를 수 있어요(먼저 고른 사람 우선). 비밀은 고른 뒤 내 화면에만 열립니다.</p>}
       {err && <p style={{ color: 'var(--blood-light)', fontSize: 12 }}>{err}</p>}
-      <div className="trpg-cards">
-        {chars.map((c) => {
-          const t = takenBy(c.id)
-          const mine = t?.[0] === uid
-          const canPick = !t && (!myChar || !me.swapUsed)
-          return <PublicCard key={c.id} S={S} c={c} n={n} taken={t ? t[1].name : null} mine={mine} disabled={busy || !canPick} onPick={canPick || mine ? () => !mine && pick(c.id) : null} />
-        })}
-      </div>
+      {!isTest && (
+        <div className="trpg-cards">
+          {chars.map((c) => {
+            const t = takenBy(c.id)
+            const mine = t?.[0] === uid
+            const canPick = !t && (!myChar || !me.swapUsed)
+            return <PublicCard key={c.id} S={S} c={c} n={n} taken={t ? `${t[1].name}${withPro && proOf(c.id).done ? ' · 읽음' : ''}` : null} mine={mine} disabled={busy || !canPick} onPick={canPick || mine ? () => !mine && pick(c.id) : null} />
+          })}
+        </div>
+      )}
       {isHost ? (
-        <button className="primary" disabled={!ready || busy} style={{ width: '100%', marginTop: 12 }} onClick={() => startTrpg(code, S, room)}>
-          {ready ? '이야기 시작하기 →' : `모두 모이고 캐릭터를 고르면 시작할 수 있어요 (${picked}/${n})`}
+        <button className="primary" disabled={!ready || busy} style={{ width: '100%', marginTop: 12 }} onClick={start}>
+          {!ready ? `모두 모이고 캐릭터를 고르면 시작할 수 있어요 (${picked}/${n})` : withPro && proDone < picked ? `이야기 시작하기 → (프롤로그 ${proDone}/${picked}명 읽음)` : '이야기 시작하기 →'}
         </button>
-      ) : <p className="dim" style={{ marginTop: 12 }}>방장이 시작하기를 기다리는 중…</p>}
+      ) : <p className="dim" style={{ marginTop: 12 }}>{withPro && myChar ? `모두 프롤로그를 읽으면 방장이 이야기를 시작합니다 (${proDone}/${picked})` : '방장이 시작하기를 기다리는 중…'}</p>}
     </div>
   )
+}
+function MediaThumb({ S, c }) {
+  const url = S.mediaUrls?.[c.portrait]
+  return url ? <img className="trpg-pro-thumb" src={url} alt="" /> : <span className="trpg-pro-thumb trpg-mycard-ph">{c.name.slice(0, 1)}</span>
 }
 
 // ───────── 방 ─────────
@@ -763,10 +831,19 @@ export default function TrpgRoomPage() {
   if (!room) return <div className="page"><Masthead showBack /><div className="card">방이 없거나 끝났습니다. <button onClick={() => navigate(`/trpg/${scenarioId}`)}>처음으로</button></div></div>
   const isTest = !!room.meta?.test && (isAdmin || room.meta.hostUid === uid)
   const me = isTest && asParam && room.trpg?.chars?.[asParam] ? asParam : room.players?.[uid]?.charId
+  const endTest = async () => {
+    if (!confirm('테스트 방을 지우고 나갈까요?')) return
+    await deleteRoom(code)
+    navigate(`/trpg/${scenarioId}`)
+  }
   if (!room.trpg) {
-    if (isScreen) return <div className="page trpg-page screen"><h1 className="page-title">{S.meta.title}</h1><p className="dim">모둠이 캐릭터를 고르는 중입니다… (방 코드 {code})</p></div>
+    if (isScreen) return <div className="page trpg-page screen"><h1 className="page-title">{S.meta.title}</h1><p className="dim">모둠이 캐릭터를 고르고 각자 프롤로그를 읽는 중입니다… (방 코드 {code})</p></div>
     if (!room.players?.[uid]) return <div className="page"><Masthead showBack /><div className="card">이 방의 참가자가 아닙니다. <button onClick={() => navigate(`/trpg/${scenarioId}`)}>방 코드로 참가하기</button></div></div>
-    return <Lobby S={S} room={room} uid={uid} code={code} />
+    const testMe = isTest ? (asParam && room.claims?.[asParam] ? asParam : room.players[uid].charId) : undefined
+    return (
+      <Lobby key={testMe ?? 'me'} S={S} room={room} uid={uid} code={code} me={testMe}
+        testBar={isTest ? <TestBar S={S} room={room} me={testMe} code={code} scenarioId={scenarioId} onPick={(id) => setParams({ as: id })} onEnd={endTest} /> : null} />
+    )
   }
   const st = norm(room.trpg)
   const scene = viewScene ?? st.sceneIdx
@@ -783,11 +860,7 @@ export default function TrpgRoomPage() {
         </div>
         <Meters S={S} st={st} />
         {!isScreen && me && <MyCard S={S} st={st} me={me} onOpen={() => setSheetOpen(true)} />}
-        {isTest && !isScreen && <TestBar S={S} room={room} me={me} code={code} scenarioId={scenarioId} onPick={(id) => setParams({ as: id })} onEnd={async () => {
-        if (!confirm('테스트 방을 지우고 나갈까요?')) return
-        await deleteRoom(code)
-        navigate(`/trpg/${scenarioId}`)
-      }} />}
+        {isTest && !isScreen && <TestBar S={S} room={room} me={me} code={code} scenarioId={scenarioId} onPick={(id) => setParams({ as: id })} onEnd={endTest} />}
       </div>
       {!isScreen && me && <MyStrip S={S} st={st} me={me} />}
       <div className="trpg-scene-tabs">
@@ -795,7 +868,7 @@ export default function TrpgRoomPage() {
           <button key={sc.id} className={i === scene ? 'on' : ''} onClick={() => setViewScene(i === st.sceneIdx ? null : i)}>{sc.place ?? (sc.id === 'final' ? '종' : '프롤로그')}</button>
         ))}
       </div>
-      <ScriptLog S={S} st={st} room={room} mode={isScreen ? 'screen' : 'player'} sceneIdx={scene} />
+      <ScriptLog S={S} st={st} room={room} mode={isScreen ? 'screen' : 'player'} sceneIdx={scene} me={me} />
       {st.ended ? (
         <EndingView key={me} S={S} st={st} room={room} uid={uid} me={me} code={code} mine={mine} scenarioId={scenarioId} isScreen={isScreen} />
       ) : isScreen ? (
@@ -832,12 +905,12 @@ function TestBar({ S, room, me, code, scenarioId, onPick, onEnd }) {
           <button style={{ fontSize: 11.5, color: 'var(--blood-light)' }} onClick={onEnd}>테스트 끝내기</button>
         </span>
       </div>
-      <div className="dim" style={{ fontSize: 11, margin: '2px 0 5px' }}>이름을 누르면 그 캐릭터의 화면이 됩니다 · ↗ 새 탭으로 열면 여러 명이 접속한 것처럼 함께 움직여요 · ● 지금 할 일이 있는 사람</div>
+      <div className="dim" style={{ fontSize: 11, margin: '2px 0 5px' }}>이름을 누르면 그 캐릭터의 화면이 됩니다 · ↗ 새 탭으로 열면 여러 명이 접속한 것처럼 함께 움직여요 · ● 지금 할 일이 있는 사람{room.trpg ? '' : '(프롤로그를 아직 안 읽음)'}</div>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         {seats.map((p) => (
           <span key={p.charId} className="row" style={{ gap: 2 }}>
             <button className={`trpg-opt small ${me === p.charId ? 'on' : ''}`} style={{ fontSize: 12, padding: '3px 10px' }} onClick={() => onPick(p.charId)}>
-              {charName(S, p.charId)}{room.trpg?.active && waitingOn(S, room, p.charId) ? ' ●' : ''}
+              {charName(S, p.charId)}{(room.trpg ? room.trpg.active && waitingOn(S, room, p.charId) : !room.prologue?.[p.charId]?.done) ? ' ●' : ''}
             </button>
             <a href={`${base}?as=${p.charId}`} target="_blank" rel="noopener noreferrer" title="새 탭으로 열기" style={{ fontSize: 11, color: 'var(--ink-dim)', textDecoration: 'none' }}>↗</a>
           </span>

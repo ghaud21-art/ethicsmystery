@@ -124,3 +124,27 @@
 .trpg-mycard-stats { display: flex; gap: 8px; font-size: 12px; color: var(--ink-dim); }
 .trpg-mycard-stats b { color: var(--gold-light); font-size: 15px; margin-left: 1px; }
 .trpg-mycard-note { font-size: 10.5px; color: #e38a7e; }
+
+/* ───────── 개인 프롤로그 ───────── */
+.trpg-pro-start { display: flex; gap: 14px; align-items: flex-start; padding: 14px; margin: 10px 0; border: 1px solid var(--gold); border-radius: 12px; background: linear-gradient(180deg, rgba(201,162,39,.10), rgba(201,162,39,.03)); }
+.trpg-pro-start-title { font-family: var(--font-head); font-size: 17px; color: var(--gold-light); }
+.trpg-pro-thumb { width: 72px; aspect-ratio: 3/4; object-fit: cover; object-position: center 15%; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+.trpg-pro { max-width: 640px; margin: 0 auto; padding: 4px 0 30px; }
+.trpg-pro-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.trpg-pro-progress { height: 3px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; margin-bottom: 18px; }
+.trpg-pro-progress span { display: block; height: 100%; background: var(--gold); transition: width .3s; }
+.trpg-pro-img { width: 100%; max-height: 300px; object-fit: cover; border-radius: 10px; margin-bottom: 14px; }
+.trpg-pro-title { font-family: var(--font-head); font-size: 22px; color: var(--gold-light); margin: 0 0 14px; }
+.trpg-pro-body { min-height: 40vh; }
+.trpg-pro-p { font-family: var(--font-head); font-size: 16.5px; line-height: 1.95; margin: 0 0 14px; white-space: pre-line; animation: trpgProIn .5s ease both; }
+.trpg-pro-p.em { color: var(--gold-light); font-weight: 600; }
+.trpg-pro-ask { margin: 18px 0; padding: 14px; border: 1px dashed var(--gold); border-radius: 10px; background: rgba(201,162,39,.05); animation: trpgProIn .5s ease both; }
+.trpg-pro-q { font-weight: 700; margin: 0 0 10px; font-size: 15px; }
+.trpg-pro-opt { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 10px 12px; font-size: 14.5px; line-height: 1.6; white-space: normal; }
+.trpg-pro-opt:hover:not(:disabled) { border-color: var(--gold); }
+.trpg-pro-picked { position: relative; border-left: 3px solid var(--gold); padding-left: 12px; margin: 0 0 14px; }
+.trpg-pro-picked .trpg-pro-p { color: var(--gold-light); margin: 0; }
+.trpg-pro-quote { font-size: 17px; color: var(--gold-light); margin: 0; }
+.trpg-pro-redo { font-size: 11px; padding: 2px 8px; margin-top: 4px; opacity: .7; }
+.trpg-pro-nav { gap: 8px; margin-top: 20px; position: sticky; bottom: 0; padding: 10px 0; background: linear-gradient(180deg, transparent, var(--bg, #14100c) 35%); }
+@keyframes trpgProIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

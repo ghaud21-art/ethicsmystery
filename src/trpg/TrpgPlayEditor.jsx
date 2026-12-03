@@ -22,6 +22,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
   const [sec, setSec] = useState('info')
   const [n, setN] = useState(counts[counts.length - 1])
   const [ci, setCi] = useState(0)
+  const [pv, setPv] = useState('base')
   const mediaUrls = draft.mediaUrls ?? {}
   const media = draft.media ?? {}
   const chars = draft.characters ?? []
@@ -78,6 +79,8 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
     if (c.flag) parts.push(`${c.flag}일 때`)
     if (c.confessed) parts.push(`${nameOf(c.confessed)}이(가) 고백했을 때`)
     if (c.choice) parts.push(`${c.choice[0]}에서 ${c.choice[1]}를 골랐을 때`)
+    if (c.has) parts.push(`${nameOf(c.has)}이(가) 있을 때(인원)`)
+    if (c.pro) parts.push(`${nameOf(c.pro[0])}이(가) 프롤로그 ${c.pro[1]}에서 ${c.pro[2]}를 골랐을 때`)
     return parts.join(', ') + '만'
   }
   const whoText = (w) => (w === 'all' ? '모두 굴림' : w === 'one' ? '한 사람이 나서서 굴림' : w === 'target' ? '고른 사람이 굴림' : w?.startsWith?.('char:') ? `${nameOf(w.slice(5))}이(가) 굴림` : w)
@@ -122,7 +125,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
         ) : slot(b.id)
         break
       case 'private':
-        body = <div className="trpg-private">{L([...p, 'note'], { fontSize: 11.5, opacity: 0.8 })}<div style={{ marginTop: 4 }}>{T([...p, 'text'])}</div></div>
+        body = <div className="trpg-private">{b.for && tag(`${nameOf(b.for)} 화면에만`, 'cond')}{L([...p, 'note'], { fontSize: 11.5, opacity: 0.8 })}<div style={{ marginTop: 4 }}>{T([...p, 'text'])}</div></div>
         break
       case 'common':
         body = <div className="trpg-tick">째깍 — {draft.common?.[b.id]?.text} {tag('공통 문구 탭에서 수정')}</div>
@@ -257,7 +260,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
 
   // ───── 섹션 ─────
   const sceneTabs = (draft.scenes ?? []).map((sc, i) => [`s${i}`, sc.place ?? (i === 0 ? '프롤로그' : i === draft.scenes.length - 1 ? '종' : sc.title)])
-  const sections = [['info', '소개·기본 정보'], ['chars', '캐릭터'], ...sceneTabs, ['endings', '엔딩'], ['epilogue', '개인 에필로그·성찰'], ['common', '고백·공통 문구'], ['media', '미디어 전체']]
+  const sections = [['info', '소개·기본 정보'], ['chars', '캐릭터'], ['prologue', '개인 프롤로그'], ...sceneTabs, ['endings', '엔딩'], ['epilogue', '개인 에필로그·성찰'], ['common', '고백·공통 문구'], ['media', '미디어 전체']]
   const curScene = sec.startsWith('s') && sec !== 'info' ? Number(sec.slice(1)) : -1
   const done = Object.keys(media).filter((id) => mediaUrls[id]).length
 
@@ -294,6 +297,10 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
             <label className="row" style={{ gap: 8, fontSize: 13 }}>
               <input type="checkbox" checked={draft.aiEnabled !== false} onChange={(e) => toggle('aiEnabled', e.target.checked)} />
               AI 개인 에필로그 — 엔딩에서 학생이 쓴 글·고른 길에 맞춘 문단을 자동으로 만듭니다. 끄면 대본 에필로그가 나옵니다.
+            </label>
+            <label className="row" style={{ gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={draft.prologueEnabled !== false} onChange={(e) => toggle('prologueEnabled', e.target.checked)} />
+              개인 프롤로그 — 캐릭터를 고른 뒤 각자 혼자 읽는 이야기(약 8분). 끄면 비밀 시트만 보고 바로 시작합니다.
             </label>
             <label className="row" style={{ gap: 8, fontSize: 13 }}>
               <input type="checkbox" checked={draft.guestAllowed !== false} onChange={(e) => toggle('guestAllowed', e.target.checked)} />
@@ -348,6 +355,20 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
             ))}
           </div>
           {chars[ci] && charEditor()}
+        </>
+      )}
+
+      {sec === 'prologue' && (
+        <>
+          <p className="dim" style={{ fontSize: 12 }}>캐릭터를 고른 뒤 학생이 자기 화면에서 한 장씩 넘겨 읽는 이야기입니다. 고르기·쓰기의 답은 본편 대사와 엔딩에 다시 나옵니다(대본 속 <code>{'{pro.캐릭터.키}'}</code>).</p>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+            {chars.map((c, i) => (
+              <button key={c.id} className={`trpg-opt small ${ci === i ? 'on' : ''}`} style={{ fontSize: 12 }} onClick={() => { setCi(i); setPv('base') }}>
+                {c.name}{!activeIds.includes(c.id) ? ` (${c.minPlayers}인부터)` : ''}
+              </button>
+            ))}
+          </div>
+          {chars[ci] && prologueEditor()}
         </>
       )}
 
@@ -534,6 +555,81 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
   )
 
   // ───── 캐릭터 카드 + 비밀 시트 ─────
+  // ───── 개인 프롤로그 ─────
+  function prologueEditor() {
+    const c = chars[ci]
+    const vers = Object.entries(c.variants ?? {}).filter(([, v]) => v.prologue).map(([k]) => k)
+    const base = pv === 'base' || !vers.includes(pv) ? ['characters', ci, 'prologue'] : ['characters', ci, 'variants', pv, 'prologue']
+    const pr = get(base)
+    if (!pr) return <p className="dim">이 캐릭터에는 프롤로그가 없습니다. JSON 편집에서 prologue를 추가하세요.</p>
+    const addBlock = (pi, bi) => listOp([...base, 'pages', pi, 'blocks'], (l) => (l.splice(bi + 1, 0, { t: 'p', text: '' }), l))
+    const delBlock = (pi, bi) => confirm('이 문단을 지울까요?') && listOp([...base, 'pages', pi, 'blocks'], (l) => (l.splice(bi, 1), l))
+    return (
+      <>
+        {vers.length > 0 && (
+          <div className="row dim" style={{ gap: 6, fontSize: 12, marginBottom: 8 }}>
+            판:
+            <button className={`trpg-opt small ${!vers.includes(pv) ? 'on' : ''}`} style={{ fontSize: 12, padding: '2px 10px' }} onClick={() => setPv('base')}>기본</button>
+            {vers.map((k) => <button key={k} className={`trpg-opt small ${pv === k ? 'on' : ''}`} style={{ fontSize: 12, padding: '2px 10px' }} onClick={() => setPv(k)}>{k}인 판</button>)}
+            <span>— 인원에 따라 다른 캐릭터를 겸할 때 내용이 다른 판이 따로 있습니다.</span>
+          </div>
+        )}
+        <div className="trpg-pro" style={{ maxWidth: 'none' }}>
+          <div className="kicker">{c.name} · 개인 프롤로그 제목</div>
+          {L([...base, 'title'], { fontFamily: 'var(--font-head)', fontSize: 18 })}
+          {(pr.pages ?? []).map((pg, pi) => (
+            <div key={pi} className="card" style={{ marginTop: 10 }}>
+              <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                {tag(`${pi + 1}장`)}
+                <div style={{ flex: 1 }}>{L([...base, 'pages', pi, 'title'], { fontFamily: 'var(--font-head)', fontSize: 16, color: 'var(--gold-light)' })}</div>
+              </div>
+              {(pg.blocks ?? []).map((b, bi) => {
+                const bp = [...base, 'pages', pi, 'blocks', bi]
+                const tools = (
+                  <span className="trpg-ed-tools">
+                    <button onClick={() => addBlock(pi, bi)} title="아래에 문단 추가">+ 문단</button>
+                    {b.t === 'p' && <button onClick={() => delBlock(pi, bi)} title="이 문단 지우기">×</button>}
+                  </span>
+                )
+                if (b.t === 'p') return <div key={bi} className="trpg-ed-read">{tools}{T([...bp, 'text'], { fontSize: 15, lineHeight: 1.85 })}</div>
+                if (b.t === 'choice') return (
+                  <div key={bi} className="trpg-ed-panel">
+                    {tools}{tag(`고르기 · ${b.key}`)}
+                    {lab('질문')}{L([...bp, 'prompt'], { fontWeight: 700 })}
+                    {b.options.map((o, oi) => <div key={o.id} className="row" style={{ gap: 6, marginTop: 4 }}><span className="dim">{o.id}</span><div style={{ flex: 1 }}>{T([...bp, 'options', oi, 'text'], { fontSize: 13.5 })}</div></div>)}
+                  </div>
+                )
+                if (b.t === 'input') return (
+                  <div key={bi} className="trpg-ed-panel">
+                    {tools}{tag(`쓰기 · ${b.key} · ${b.max ?? 40}자`)}
+                    {lab('질문')}{L([...bp, 'prompt'], { fontWeight: 700 })}
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ flex: 1, minWidth: 160 }}>{lab('입력칸 예시')}{L([...bp, 'placeholder'])}</div>
+                      <div style={{ flex: 1, minWidth: 160 }}>{lab('비워 두면 쓰는 글')}{L([...bp, 'default'])}</div>
+                    </div>
+                    {lab('안내(어디에 다시 나오는지)')}{L([...bp, 'note'])}
+                  </div>
+                )
+                return null
+              })}
+            </div>
+          ))}
+          {Object.keys(pr.lines ?? {}).length > 0 && (
+            <div className="card" style={{ marginTop: 10 }}>
+              <strong style={{ fontSize: 13 }}>고른 답에 따라 본편·엔딩에 나오는 문장</strong>
+              {Object.entries(pr.lines).map(([k, ln]) => (
+                <div key={k} style={{ marginTop: 8 }}>
+                  {tag(`{pro.${c.id}.${k}} · '${ln.by}'의 답에 따라`, 'cond')}
+                  {['A', 'B', 'C'].filter((o) => o in ln).map((o) => <div key={o} className="row" style={{ gap: 6, marginTop: 3 }}><span className="dim">{o}</span><div style={{ flex: 1 }}>{T([...base, 'lines', k, o], { fontSize: 13 })}</div></div>)}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </>
+    )
+  }
+
   function charEditor() {
     const c = chars[ci]
     const P = (k) => ['characters', ci, k]

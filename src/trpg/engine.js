@@ -64,6 +64,48 @@ function spend(S, st, id, n) {
 }
 const immune = (S, st, id, n) => canUse(S, st, id, n, 'immuneStatus')
 
+// ───────── 개인 프롤로그 ─────────
+// 캐릭터를 고른 뒤 혼자 읽는 이야기. c.prologue = { pages:[{title, blocks:[{t:'p'|'choice'|'input', ...}]}], lines:{...} }
+// 고른 것·쓴 것은 방의 prologue/{charId}에 모였다가, 이야기를 시작할 때 trpg.pro로 복사된다.
+// 대본·대사에서 {pro.<charId>.<key>}로 꺼내 쓴다. key가 lines에 있으면 고른 답에 맞는 문장, 아니면 쓴 글(또는 고른 보기의 글).
+export function prologueBlocks(S, id, n) {
+  const c = charOf(S, id, n)
+  return (c?.prologue?.pages ?? []).flatMap((pg) => pg.blocks ?? [])
+}
+export function hasPrologue(S) {
+  return S.prologueEnabled !== false && S.characters.some((c) => c.prologue?.pages?.length)
+}
+// 빈 답은 기본값으로 채운 { charId: { key: 값 } }
+export function fillPrologue(S, n, raw = {}) {
+  const out = {}
+  for (const c of activeChars(S, n)) {
+    const ans = raw?.[c.id]?.answers ?? {}
+    const row = {}
+    for (const b of prologueBlocks(S, c.id, n)) {
+      if (b.t === 'choice') row[b.key] = b.options.some((o) => o.id === ans[b.key]) ? ans[b.key] : b.default ?? b.options[0]?.id
+      if (b.t === 'input') row[b.key] = clean(ans[b.key] ?? '') || b.default || ''
+    }
+    out[c.id] = row
+  }
+  return out
+}
+export function proText(S, n, pro, id, key, depth = 0) {
+  const c = charOf(S, id, n)
+  if (!c || !pro?.[id]) return ''
+  const line = c.prologue?.lines?.[key]
+  if (line) return fillPro(S, n, pro, line[pro[id][line.by]] ?? line[line.default ?? 'A'] ?? '', depth + 1)
+  const v = pro[id][key]
+  if (v == null) return ''
+  const blk = prologueBlocks(S, id, n).find((b) => b.key === key)
+  if (blk?.t === 'choice') return blk.options.find((o) => o.id === v)?.text ?? ''
+  return String(v)
+}
+// {pro.x.y}만 바꾼다(방이 시작되기 전 비밀 시트 등에서도 씀)
+export function fillPro(S, n, pro, text, depth = 0) {
+  if (depth > 3) return String(text ?? '')
+  return String(text ?? '').replace(/\{pro\.(\w+)\.(\w+)\}/g, (m, id, key) => proText(S, n, pro, id, key, depth))
+}
+
 // ───────── 경로 ─────────
 // 's:2/b:5', 's:2/b:5/o:A/b:0', 's:2/b:3/success/b:1', 's:2/end'
 export function getBeat(S, path) {
@@ -87,7 +129,7 @@ export function getBeat(S, path) {
 const childPaths = (base, key, list) => (list ?? []).map((_, i) => `${base}/${key}/b:${i}`)
 
 // ───────── 초기 상태 ─────────
-export function newGame(S, roster) {
+export function newGame(S, roster, prologueRaw) {
   const n = Object.keys(roster).length
   const st = {
     v: 1, n, sceneIdx: -1, queue: [], log: [], readIdx: 0, seq: 0,
@@ -97,6 +139,7 @@ export function newGame(S, roster) {
     confessOrder: [], broadcast: {}, inputs: {}, carry: {}, final: {},
     active: null, pending: null, ended: null,
   }
+  st.pro = fillPrologue(S, n, prologueRaw)
   return advance(S, st, roster)
 }
 
@@ -107,6 +150,8 @@ function cond(S, st, c) {
   if (c.flag && !st.flags[c.flag]) return false
   if (c.confessed && !st.chars[c.confessed]?.confessed) return false
   if (c.choice && st.flags.choices[c.choice[0]] !== c.choice[1]) return false
+  if (c.has && !st.chars[c.has]) return false
+  if (c.pro && st.pro?.[c.pro[0]]?.[c.pro[1]] !== c.pro[2]) return false
   return true
 }
 export function subst(S, st, text, extra = {}) {
@@ -118,7 +163,7 @@ export function subst(S, st, text, extra = {}) {
     designated: des && des !== 'all' ? des.map((id) => charName(S, id)).join(', ') : '',
     ...extra,
   }
-  return String(text ?? '').replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m))
+  return fillPro(S, st.n, st.pro, text).replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m))
 }
 function pushLog(S, st, item) {
   st.seq += 1
@@ -206,7 +251,8 @@ export function advance(S, st, roster) {
         st.queue.shift()
         break
       case 'private':
-        pushLog(S, st, { kind: 'private', text: subst(S, st, b.text), note: b.note })
+        // for: 그 캐릭터 화면에만(다른 사람에게는 아무것도 보이지 않음)
+        if (!b.for || st.chars[b.for]) pushLog(S, st, { kind: 'private', text: subst(S, st, b.text), note: b.note, ...(b.for ? { for: b.for } : {}) })
         st.queue.shift()
         break
       case 'common': {
@@ -341,8 +387,9 @@ function confessSuccess(S, st, a, id) {
     pushLog(S, st, { kind: 'read', text: subst(S, st, c.roofLine), char: id, confession: true })
     if (c.roofLineIf && st.chars[c.roofLineIf.confessed]?.confessed) pushLog(S, st, { kind: 'read', text: c.roofLineIf.text })
   } else {
-    pushLog(S, st, { kind: 'confession', char: id, text: `“${c.confessLine}”` })
+    pushLog(S, st, { kind: 'confession', char: id, text: `“${subst(S, st, c.confessLine)}”` })
   }
+  if (c.confessTail) pushLog(S, st, { kind: 'read', text: subst(S, st, c.confessTail), char: id, confession: true })
   if (st.confessOrder.length === 1) pushLog(S, st, { kind: 'read', text: S.confession.firstAfter })
   if (st.confessOrder.length === 2) pushLog(S, st, { kind: 'read', text: S.confession.secondAfter })
 }
@@ -385,6 +432,7 @@ export function norm(src) {
   st.carry ??= {}
   st.final ??= {}
   st.chars ??= {}
+  st.pro ??= {}
   st.active ??= null
   st.pending ??= null
   st.ended ??= null
