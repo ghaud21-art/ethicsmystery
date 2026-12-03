@@ -647,6 +647,9 @@ function ScenarioListSection({ scenarios, onChanged }) {
             )}
             {tab === 'trpg' && (
               <>
+                <button className="primary" onClick={() => window.open(`${window.location.pathname}#/trpg/${s.scenarioId}`, '_blank')} title="가상의 모둠원으로 자리를 채운 테스트 방을 엽니다. 시작 화면 위쪽의 '선생님 테스트 플레이'에서 인원을 고르세요.">
+                  테스트 플레이
+                </button>
                 <button onClick={() => handleToggleAi(s)} disabled={busy} title="엔딩에서 학생의 글과 선택에 맞춘 개인 에필로그를 Gemini로 자동 생성합니다. 끄면 대본 에필로그가 나옵니다.">
                   AI 개인 에필로그 {s.aiEnabled === false ? '꺼짐 → 켜기' : '켜짐 → 끄기'}
                 </button>

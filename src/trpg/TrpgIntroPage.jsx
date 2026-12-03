@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Masthead from '../components/Masthead.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { loadScenario } from '../engine/scenarioLoader.js'
-import { createTrpgRoom, joinTrpgRoom, peekTrpgRoom } from './store.js'
+import { createTrpgRoom, joinTrpgRoom, peekTrpgRoom, createTestRoom } from './store.js'
 import { TrpgMedia } from './TrpgRoomPage.jsx'
 import PrivacyNotice from '../components/PrivacyNotice.jsx'
 import './trpg.css'
@@ -85,6 +85,33 @@ export default function TrpgIntroPage() {
           {S.aiEnabled !== false && ' 마지막에는 내가 쓴 글과 고른 길에 맞춰 나만의 에필로그가 자동으로 만들어집니다.'}
         </p>
       </div>
+
+      {isAdmin && (
+        <div className="card col trpg-testbar" style={{ gap: 8 }}>
+          <strong style={{ fontSize: 14 }}>선생님 테스트 플레이 (관리자만 보임)</strong>
+          <p className="dim" style={{ fontSize: 12, margin: 0, lineHeight: 1.7 }}>
+            가상의 모둠원으로 자리를 모두 채우고 바로 시작합니다. 화면 위 막대에서 캐릭터를 바꿔 가며 모든 사람의 화면을 볼 수 있고,
+            자리마다 새 탭으로 열면 여러 명이 접속한 것처럼 실시간으로 함께 움직입니다. 성찰은 제출되지 않고, 끝나면 '테스트 끝내기'로 방을 지웁니다.
+          </p>
+          <div className="row" style={{ gap: 6 }}>
+            {S.meta.supportedPlayerCounts.map((n) => (
+              <button key={n} className="primary" disabled={busy || !uid} onClick={async () => {
+                setBusy(true)
+                setError(null)
+                try {
+                  const c = await createTestRoom({ scenarioId, S, playerCount: n, uid })
+                  const first = S.characters.find((x) => (x.minPlayers ?? 0) <= n)?.id
+                  navigate(`/trpg/${scenarioId}/${c}?as=${first}`)
+                } catch (e) {
+                  setError(e.message)
+                } finally {
+                  setBusy(false)
+                }
+              }}>{n}인 테스트 시작</button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {!playable ? (
         <div className="card">아직 준비 중인 시나리오입니다.</div>

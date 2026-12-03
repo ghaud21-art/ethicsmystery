@@ -44,7 +44,7 @@ export default function TrpgLiveBoard() {
           return (
             <div key={code} className="card col" style={{ gap: 6 }}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
-                <strong>방 {code}</strong>
+                <strong>방 {code}{r.meta.test && <span className="pill pill-muted" style={{ marginLeft: 6 }}>테스트</span>}</strong>
                 <span className="pill pill-outline">{r.meta.playerCount}인 · {r.meta.status === 'waiting' ? '캐릭터 고르는 중' : ending ? '엔딩' : '진행 중'}</span>
               </div>
               <span className="dim" style={{ fontSize: 12 }}>{S?.meta?.title ?? r.meta.scenarioId}</span>

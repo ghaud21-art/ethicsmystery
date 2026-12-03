@@ -273,7 +273,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
       <p className="dim" style={{ margin: '0 0 10px', fontSize: 11.5, lineHeight: 1.6 }}>
         학생 화면과 같은 모양입니다. 점선 칸의 글을 바로 고치고 <strong>변경사항 저장</strong>을 누르세요. 미디어는 올리는 즉시 저장됩니다(업로드됨 {done}/{Object.keys(media).length}).
         회색 꼬리표는 분기·판정·효과 같은 구조로, 구조는 관리자 목록의 'JSON 편집'에서 바꿉니다.{' '}
-        <a href={`${window.location.origin}${window.location.pathname}#/trpg/${draft.scenarioId}`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--gold-light)' }}>실제 플레이 화면 열기 →</a>
+        <a href={`${window.location.origin}${window.location.pathname}#/trpg/${draft.scenarioId}`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--gold-light)' }}>실제 플레이 화면·테스트 플레이 열기 →</a> (저장한 내용으로 열립니다)
       </p>
       {error && <p style={{ color: 'var(--blood-light)', fontSize: 12 }}>{error}</p>}
       <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>

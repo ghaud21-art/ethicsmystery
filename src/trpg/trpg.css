@@ -111,3 +111,5 @@
 .trpg-ed-branch-label { font-size: 11px; color: var(--gold); font-weight: 700; }
 .trpg-ed-tools { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: middle; }
 .trpg-ed-tools button { font-size: 10.5px; padding: 1px 6px; line-height: 1.4; }
+.trpg-testbar { border: 1px dashed var(--gold); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0; background: rgba(201,162,39,0.06); }
+.trpg-top .trpg-testbar { flex-basis: 100%; margin: 4px 0 0; padding: 6px 10px; }

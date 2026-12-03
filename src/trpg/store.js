@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { ref, onValue, set, get, update, runTransaction, remove } from 'firebase/database'
 import { db } from '../firebase/firebaseConfig'
-import { newGame, reduce } from './engine.js'
+import { newGame, reduce, activeChars } from './engine.js'
 
 const ROOT = 'mysteryRooms'
 const roomRef = (code, sub = '') => ref(db, `${ROOT}/${code}${sub ? '/' + sub : ''}`)
@@ -25,6 +25,32 @@ export async function createTrpgRoom({ scenarioId, playerCount, name, uid }) {
     return code
   }
   throw new Error('방 코드를 만들지 못했습니다. 다시 시도해 주세요.')
+}
+
+// 관리자 테스트 방 — 가상의 모둠원으로 자리를 모두 채우고 바로 이야기를 시작한다.
+// 관리자는 화면 위 전환 막대로 아무 캐릭터나 되어 볼 수 있고, 자리마다 새 탭으로 열 수도 있다(실시간 동기화).
+export async function createTestRoom({ scenarioId, S, playerCount, uid }) {
+  const chars = activeChars(S, playerCount)
+  for (let i = 0; i < 5; i++) {
+    const code = randomCode()
+    const snap = await get(roomRef(code, 'meta'))
+    if (snap.exists()) continue
+    const players = {}
+    const claims = {}
+    chars.forEach((c, k) => {
+      const pid = k === 0 ? uid : `test-${k + 1}`
+      players[pid] = { name: k === 0 ? '선생님' : `테스트 ${k + 1}`, charId: c.id, joinedAt: Date.now() }
+      claims[c.id] = pid
+    })
+    const roster = Object.fromEntries(Object.entries(players).map(([u, p]) => [u, p.charId]))
+    const trpg = JSON.parse(JSON.stringify(newGame(S, roster)))
+    await set(roomRef(code), {
+      meta: { scenarioId, hostUid: uid, playerCount, status: 'playing', kind: 'trpg', test: true, createdAt: Date.now(), startedAt: Date.now() },
+      players, claims, trpg,
+    })
+    return code
+  }
+  throw new Error('테스트 방을 만들지 못했습니다. 다시 시도해 주세요.')
 }
 
 export async function joinTrpgRoom({ code, name, uid }) {
@@ -108,13 +134,18 @@ export async function setAttention(code, on) {
 // ───────── 개인 입력 (내 기기에만) ─────────
 const LKEY = (code, uid) => `ethicsmystery.trpg.${code}.${uid}`
 export function usePrivate(code, uid) {
-  const [data, setData] = useState(() => {
+  const read = () => {
     try {
       return JSON.parse(localStorage.getItem(LKEY(code, uid))) ?? {}
     } catch {
       return {}
     }
-  })
+  }
+  const [data, setData] = useState(read)
+  // 테스트 방에서 다른 캐릭터로 바꾸면 그 캐릭터의 개인 글을 다시 읽는다
+  useEffect(() => {
+    setData(read())
+  }, [code, uid]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = useCallback(
     (patch) =>
       setData((d) => {

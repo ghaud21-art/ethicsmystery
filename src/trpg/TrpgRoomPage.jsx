@@ -8,7 +8,7 @@ import {
   activeChars, charOf, charName, deciderOf, abilityOf, abilityLeft, canUse, getBeat, norm, rollMods, confessTarget,
   endingView, clean, hasCrisis, MAX_INPUT, epilogueMediaFor,
 } from './engine.js'
-import { useTrpgRoom, claimChar, releaseChar, startTrpg, dispatch, usePrivate, rosterOf, finishRoom } from './store.js'
+import { useTrpgRoom, claimChar, startTrpg, dispatch, usePrivate, finishRoom, deleteRoom } from './store.js'
 import { generateTrpgEpilogue } from '../firebase/functionsApi.js'
 import { submitMysteryResult } from '../mysteryroom/resultsApi.js'
 import './trpg.css'
@@ -661,7 +661,7 @@ function Reflection({ S, st, me, mine, cardRef, scenarioId, room, code, uid, par
       </label>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button className="primary" onClick={() => exportElementAsImage(cardRef.current, `${scenarioId}-my-epilogue.jpg`)}>내 에필로그 카드 저장</button>
-        <button disabled={busy || priv.submitted} onClick={submit}>{priv.submitted ? '제출함' : '성찰을 선생님께 제출'}</button>
+        <button disabled={busy || priv.submitted || !!room.meta?.test} onClick={submit}>{room.meta?.test ? '테스트 방은 제출되지 않아요' : priv.submitted ? '제출함' : '성찰을 선생님께 제출'}</button>
       </div>
       <p className="dim" style={{ fontSize: 11.5, margin: 0 }}>
         제출하면 성찰 답과 1년 뒤의 나에게 한 줄이 선생님께 전달됩니다. 옥상에서 쓴 글과 에필로그는 '선생님께 보여 준다'를 골랐을 때만 함께 갑니다.
@@ -744,14 +744,15 @@ function Lobby({ S, room, uid, code }) {
 // ───────── 방 ─────────
 export default function TrpgRoomPage() {
   const { scenarioId, code } = useParams()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const isScreen = params.get('screen') === '1'
+  const asParam = params.get('as')
   const navigate = useNavigate()
-  const { uid } = useAuth()
+  const { uid, isAdmin } = useAuth()
   const [S, setS] = useState(null)
   const [loadErr, setLoadErr] = useState(null)
   const { room, error } = useTrpgRoom(code)
-  const mine = usePrivate(code, uid ?? 'anon')
+  const mine = usePrivate(code, asParam ? `${uid}:${asParam}` : uid ?? 'anon')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [viewScene, setViewScene] = useState(null)
   useEffect(() => {
@@ -761,7 +762,8 @@ export default function TrpgRoomPage() {
   if (loadErr || error) return <div className="page"><Masthead showBack /><div className="card">{loadErr ?? error}</div></div>
   if (!S || room === undefined) return <div className="page dim">불러오는 중...</div>
   if (!room) return <div className="page"><Masthead showBack /><div className="card">방이 없거나 끝났습니다. <button onClick={() => navigate(`/trpg/${scenarioId}`)}>처음으로</button></div></div>
-  const me = room.players?.[uid]?.charId
+  const isTest = !!room.meta?.test && (isAdmin || room.meta.hostUid === uid)
+  const me = isTest && asParam && room.trpg?.chars?.[asParam] ? asParam : room.players?.[uid]?.charId
   if (!room.trpg) {
     if (isScreen) return <div className="page trpg-page screen"><h1 className="page-title">{S.meta.title}</h1><p className="dim">모둠이 캐릭터를 고르는 중입니다… (방 코드 {code})</p></div>
     if (!room.players?.[uid]) return <div className="page"><Masthead showBack /><div className="card">이 방의 참가자가 아닙니다. <button onClick={() => navigate(`/trpg/${scenarioId}`)}>방 코드로 참가하기</button></div></div>
@@ -782,6 +784,11 @@ export default function TrpgRoomPage() {
         </div>
         <Meters S={S} st={st} />
         {!isScreen && me && <button className="trpg-me" onClick={() => setSheetOpen(true)}>내 시트 · {charName(S, me)}</button>}
+        {isTest && !isScreen && <TestBar S={S} room={room} me={me} code={code} scenarioId={scenarioId} onPick={(id) => setParams({ as: id })} onEnd={async () => {
+        if (!confirm('테스트 방을 지우고 나갈까요?')) return
+        await deleteRoom(code)
+        navigate(`/trpg/${scenarioId}`)
+      }} />}
       </div>
       {!isScreen && me && <MyStrip S={S} st={st} me={me} />}
       <div className="trpg-scene-tabs">
@@ -791,11 +798,11 @@ export default function TrpgRoomPage() {
       </div>
       <ScriptLog S={S} st={st} room={room} mode={isScreen ? 'screen' : 'player'} sceneIdx={scene} />
       {st.ended ? (
-        <EndingView S={S} st={st} room={room} uid={uid} me={me} code={code} mine={mine} scenarioId={scenarioId} isScreen={isScreen} />
+        <EndingView key={me} S={S} st={st} room={room} uid={uid} me={me} code={code} mine={mine} scenarioId={scenarioId} isScreen={isScreen} />
       ) : isScreen ? (
         <ScreenStatus S={S} st={st} />
       ) : me ? (
-        <ActionPanel S={S} st={st} room={room} uid={uid} me={me} code={code} mine={mine} />
+        <ActionPanel key={me} S={S} st={st} room={room} uid={uid} me={me} code={code} mine={mine} />
       ) : <p className="dim">관전 중입니다.</p>}
       {st.ended && room.meta.hostUid === uid && room.meta.status !== 'ended' && (
         <button style={{ marginTop: 10, fontSize: 12 }} onClick={() => finishRoom(code)}>이 모둠의 이야기를 마칩니다</button>
@@ -811,6 +818,51 @@ export default function TrpgRoomPage() {
       )}
     </div>
   )
+}
+
+// 관리자 테스트 방 — 아무 캐릭터나 되어 보기. 자리마다 새 탭으로 열면 여러 명이 접속한 것처럼 실시간으로 함께 움직인다.
+function TestBar({ S, room, me, code, scenarioId, onPick, onEnd }) {
+  const seats = Object.values(room.players ?? {}).filter((p) => p.charId)
+  const base = `${window.location.origin}${window.location.pathname}#/trpg/${scenarioId}/${code}`
+  return (
+    <div className="trpg-testbar">
+      <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <strong style={{ fontSize: 13 }}>테스트 플레이 · 방 {code} · {seats.length}인</strong>
+        <span className="row" style={{ gap: 6 }}>
+          <a href={`${base}?screen=1`} target="_blank" rel="noopener noreferrer"><button style={{ fontSize: 11.5 }}>공용 화면 ↗</button></a>
+          <button style={{ fontSize: 11.5, color: 'var(--blood-light)' }} onClick={onEnd}>테스트 끝내기</button>
+        </span>
+      </div>
+      <div className="dim" style={{ fontSize: 11, margin: '2px 0 5px' }}>이름을 누르면 그 캐릭터의 화면이 됩니다 · ↗ 새 탭으로 열면 여러 명이 접속한 것처럼 함께 움직여요 · ● 지금 할 일이 있는 사람</div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {seats.map((p) => (
+          <span key={p.charId} className="row" style={{ gap: 2 }}>
+            <button className={`trpg-opt small ${me === p.charId ? 'on' : ''}`} style={{ fontSize: 12, padding: '3px 10px' }} onClick={() => onPick(p.charId)}>
+              {charName(S, p.charId)}{room.trpg?.active && waitingOn(S, room, p.charId) ? ' ●' : ''}
+            </button>
+            <a href={`${base}?as=${p.charId}`} target="_blank" rel="noopener noreferrer" title="새 탭으로 열기" style={{ fontSize: 11, color: 'var(--ink-dim)', textDecoration: 'none' }}>↗</a>
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+// 이 캐릭터가 지금 무언가 해야 하는지(투표·입력·주사위 등) — 전환 막대에 ●로 표시
+function waitingOn(S, room, id) {
+  const st = norm(room.trpg)
+  const a = st.active
+  if (st.pending) return st.pending.by === id
+  if (!a) return false
+  if (a.t === 'input' || a.t === 'finalInput') return !a.done?.[id]
+  if (a.t === 'vote') return !a.votes?.[id]
+  if (a.t === 'check') return a.rollers?.[id]?.state === 'wait'
+  if (a.t === 'confess') return !a.decided?.[id] && !st.chars[id]?.confessed
+  if (a.t === 'choice' || a.t === 'designate') {
+    const b = getBeat(S, a.path)
+    const dec = !b.decider || b.decider === 'scene' ? deciderOf(S, st.sceneIdx, st.n) : b.decider
+    return dec === id
+  }
+  return false
 }
 
 function FaceChooser({ S, st, me, code, room }) {
