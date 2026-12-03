@@ -506,12 +506,13 @@ function FinalInput({ b, busy, onDone }) {
     <div className="col" style={{ gap: 6 }}>
       {b.fields.map((f) => (
         <label key={f.key} className="col" style={{ gap: 3 }}>
-          <span style={{ fontSize: 13 }}>{f.prompt}</span>
-          <input maxLength={MAX_INPUT} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+          <span style={{ fontSize: 14, fontWeight: 700 }}>{f.prompt}</span>
+          {f.hint && <span className="dim" style={{ fontSize: 12 }}>{f.hint}</span>}
+          <input maxLength={MAX_INPUT} value={v[f.key]} placeholder={f.placeholder} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
         </label>
       ))}
       <p className="dim" style={{ fontSize: 12, margin: 0 }}>이 글은 당신의 것입니다. 누가 볼지 직접 고릅니다. (기본은 모두 꺼짐)</p>
-      <label className="row" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={v.shareGroup} onChange={(e) => setV({ ...v, shareGroup: e.target.checked })} /> 모둠 엔딩 화면에 '가지고 갈 것'을 함께 띄운다 (이름은 붙지 않아요)</label>
+      <label className="row" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={v.shareGroup} onChange={(e) => setV({ ...v, shareGroup: e.target.checked })} /> 모둠 엔딩 화면에 '지키고 싶은 것'을 함께 띄운다 (이름은 붙지 않아요)</label>
       <label className="row" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={v.shareTeacher} onChange={(e) => setV({ ...v, shareTeacher: e.target.checked })} /> 선생님께 보여 준다</label>
       <button className="primary" disabled={busy} onClick={() => onDone({ ...v, leave: clean(v.leave) || b.fields[0].default, take: clean(v.take) || b.fields[1].default })}>역할 카드를 내려놓는다 →</button>
     </div>
@@ -650,7 +651,7 @@ function Reflection({ S, st, me, mine, cardRef, scenarioId, room, code, uid, par
       {S.reflectionPrompts.map((q, i) => (
         <label key={i} className="col" style={{ gap: 4 }}>
           <span className="dim" style={{ fontSize: 12.5, lineHeight: 1.6 }}>{q}</span>
-          {i === 3 && <span style={{ fontSize: 12.5 }}>두고 갈 것 「{priv.leave ?? '-'}」 · 가지고 갈 것 「{priv.take ?? '-'}」</span>}
+          {i === 3 && <span style={{ fontSize: 12.5 }}>내려놓고 싶은 것 「{priv.leave ?? '-'}」 · 지키고 싶은 것 「{priv.take ?? '-'}」</span>}
           <textarea rows={2} value={answers[i] ?? ''} onChange={(e) => savePriv({ reflection: { ...answers, [i]: e.target.value } })} />
         </label>
       ))}

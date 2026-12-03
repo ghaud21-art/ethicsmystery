@@ -235,8 +235,12 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
             {lab('안내')}{T([...p, 'guide'], { fontSize: 13 })}
             {(b.fields ?? []).map((f, fi) => (
               <div key={f.key} className="row" style={{ gap: 8 }}>
-                <div style={{ flex: 2 }}>{lab(`질문 ${fi + 1}`)}{L([...p, 'fields', fi, 'prompt'])}</div>
-                <div style={{ flex: 1 }}>{lab('비워 두면')}{L([...p, 'fields', fi, 'default'], { fontSize: 12 })}</div>
+                <div style={{ flex: 2 }}>
+                  {lab(`질문 ${fi + 1}`)}{L([...p, 'fields', fi, 'prompt'], { fontWeight: 700 })}
+                  {lab('도움말 (질문 아래 작은 글씨)')}{L([...p, 'fields', fi, 'hint'], { fontSize: 12 }, '예: 그만두고 싶은 습관, 걱정 등')}
+                  {lab('입력칸 예시 글')}{L([...p, 'fields', fi, 'placeholder'], { fontSize: 12 }, '예: 남과 나를 비교하는 버릇')}
+                </div>
+                <div style={{ flex: 1 }}>{lab('비워 두면 들어갈 글')}{L([...p, 'fields', fi, 'default'], { fontSize: 12 })}</div>
               </div>
             ))}
           </div>
@@ -417,7 +421,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
               {(draft.world?.light ?? []).map((l, li) => (
                 <div key={li}>{lab(`불빛 ${l.range?.[0]}~${l.range?.[1]}일 때`)}{T(['world', 'light', li, 'text'], { fontSize: 14 })}</div>
               ))}
-              {lab('가방에 넣어 온 것들 — 머리말')}{T(['world', 'gateCarry'], { fontSize: 14 })}
+              {lab('학생들이 공유한 \'지키고 싶은 것\' 앞 머리말')}{T(['world', 'gateCarry'], { fontSize: 14 })}
               {lab("공유하지 않은 사람의 자리에 나오는 말")}{L(['world', 'gateHidden'])}
               {lab('마지막 줄')}{L(['world', 'gateEnd'], { fontWeight: 700 })}
             </div>
@@ -438,10 +442,10 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
             {lab('첫 줄 (종을 울리지 않은 엔딩 E5)')}{L(['epilogue', 'headE5'], { fontWeight: 700 })}
             {lab('책 제목 앞 ({name} = 캐릭터 이름)')}{L(['epilogue', 'book'])}
             <p className="trpg-quote-line">「학생이 도서관에서 쓴 책 제목」</p>
-            {lab('두고 온 것 앞')}{L(['epilogue', 'leave'])}
-            <p className="trpg-quote-line">「학생이 쓴 두고 갈 것」</p>
+            {lab('내려놓고 싶은 것 앞')}{L(['epilogue', 'leave'])}
+            <p className="trpg-quote-line">「학생이 쓴 내려놓고 싶은 것」</p>
             {lab('가지고 온 것 앞')}{L(['epilogue', 'take'])}
-            <p className="trpg-quote-line">「학생이 쓴 가지고 갈 것」</p>
+            <p className="trpg-quote-line">「학생이 쓴 지키고 싶은 것」</p>
             <p className="trpg-ep-line" style={{ opacity: 0.75, fontSize: 13 }}>
               (여기에 인물 문단이 들어갑니다 — AI가 켜져 있으면 학생의 글과 선택에 맞춰 새로 쓰고, 꺼져 있거나 실패하면 캐릭터 탭의 '에필로그' 문단이 나옵니다.)
             </p>
@@ -450,7 +454,7 @@ export default function TrpgPlayEditor({ draft, original, onChange, onSave, busy
           </div>
           <div className="card col" style={{ marginTop: 14 }}>
             <div className="kicker">성찰</div>
-            {(draft.reflectionPrompts ?? []).map((_, i) => <div key={i}>{lab(`질문 ${i + 1}${i === 3 ? ' (두고 갈 것·가지고 갈 것이 함께 보임)' : ''}`)}{T(['reflectionPrompts', i], { fontSize: 13 })}</div>)}
+            {(draft.reflectionPrompts ?? []).map((_, i) => <div key={i}>{lab(`질문 ${i + 1}${i === 3 ? ' (내려놓고 싶은 것·지키고 싶은 것이 함께 보임)' : ''}`)}{T(['reflectionPrompts', i], { fontSize: 13 })}</div>)}
             {lab('1년 뒤의 나에게 — 안내')}{L(['futureLine'])}
           </div>
         </>

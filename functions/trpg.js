@@ -1,4 +1,4 @@
-// TRPG 개인 에필로그. 학생이 쓴 글(책 제목·방송·두고 갈 것·가지고 갈 것)과 고른 길(고백 여부, 엔딩, 불빛…)을 받아
+// TRPG 개인 에필로그. 학생이 쓴 글(책 제목·방송·2학년에 내려놓고 싶은 것·3학년에도 지키고 싶은 것)과 고른 길(고백 여부, 엔딩, 불빛…)을 받아
 // "3월, 그 뒤의 나"를 그리는 한 문단을 만든다. 입력은 저장하지 않는다.
 
 const MAX = 80
@@ -23,8 +23,8 @@ function buildEpiloguePrompt({ scenario, character, data }) {
   const texts = [
     inputs.bookTitle ? `도서관에서 지은 내 책의 제목: 「${clip(inputs.bookTitle)}」` : '',
     inputs.broadcast ? `방송실에서 남긴 말: 「${clip(inputs.broadcast)}」` : '',
-    inputs.leave ? `교문 옆에 두고 갈 것: 「${clip(inputs.leave)}」` : '',
-    inputs.take ? `가지고 갈 것: 「${clip(inputs.take)}」` : '',
+    inputs.leave ? `2학년에 내려놓고 싶은 것: 「${clip(inputs.leave)}」` : '',
+    inputs.take ? `3학년에도 지키고 싶은 것: 「${clip(inputs.take)}」` : '',
   ].filter(Boolean)
 
   return `너는 고등학교 2학년 학생들이 함께 한 탁상 역할극 '${scenario.meta?.title ?? ''}'의 마지막 장면을 쓰는 작가다.

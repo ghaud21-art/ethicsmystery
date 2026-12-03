@@ -91,8 +91,8 @@ function TrpgResultCard({ r, open, onToggle, onDelete, busy }) {
             <div className="col" style={{ gap: 3 }}>
               <p className="dim" style={{ fontSize: 12, margin: 0 }}>학생이 '선생님께 보여 준다'를 고른 글</p>
               {r.sharedInputs.bookTitle && <p style={{ fontSize: 13, margin: 0 }}><strong>내 책 제목</strong> {r.sharedInputs.bookTitle}</p>}
-              {r.sharedInputs.leave && <p style={{ fontSize: 13, margin: 0 }}><strong>두고 갈 것</strong> {r.sharedInputs.leave}</p>}
-              {r.sharedInputs.take && <p style={{ fontSize: 13, margin: 0 }}><strong>가지고 갈 것</strong> {r.sharedInputs.take}</p>}
+              {r.sharedInputs.leave && <p style={{ fontSize: 13, margin: 0 }}><strong>내려놓고 싶은 것</strong> {r.sharedInputs.leave}</p>}
+              {r.sharedInputs.take && <p style={{ fontSize: 13, margin: 0 }}><strong>지키고 싶은 것</strong> {r.sharedInputs.take}</p>}
               {r.sharedInputs.epilogue && <p style={{ fontSize: 13, margin: 0, lineHeight: 1.7 }}><strong>에필로그</strong> {r.sharedInputs.epilogue}</p>}
             </div>
           ) : <p className="dim" style={{ fontSize: 12, margin: 0 }}>옥상에서 쓴 글은 학생이 공개하지 않았습니다.</p>}
