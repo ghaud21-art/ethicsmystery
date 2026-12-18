@@ -4,7 +4,7 @@
 import fs from 'fs'
 import path from 'path'
 
-const SUPPORTED = ['1.0', '1.1', '1.2', 'tanmun-1.0', 'room-2.0', 'missedscene-1.0', 'missedscene-2.0', 'trpg-1.0']
+const SUPPORTED = ['1.0', '1.1', '1.2', 'tanmun-1.0', 'tanmun-2.0', 'room-2.0', 'missedscene-1.0', 'missedscene-2.0', 'trpg-1.0']
 
 function nestedArrays(x, p = '$', out = []) {
   if (Array.isArray(x)) x.forEach((v, i) => { if (Array.isArray(v)) out.push(`${p}[${i}]`); nestedArrays(v, `${p}[${i}]`, out) })
@@ -42,6 +42,50 @@ function tanmun(s, E, W) {
     if (ns > 0) W('noSubmit 결말은 endings 맨 앞에 두세요')
   }
   if (s.guestAllowed === undefined) W('guestAllowed가 없습니다 (aiOpenAccess면 true)')
+  if (s.schemaVersion === 'tanmun-2.0') tanmunCase(s, E, W)
+}
+
+// 탐문 수사 2.0 — 장소·핫스팟·퍼즐·용의자의 연결을 검사한다
+function tanmunCase(s, E, W) {
+  const clueIds = new Set((s.clues ?? []).map((c) => c.id))
+  const puzzleIds = new Set((s.puzzles ?? []).map((p) => p.id))
+  ;(s.clues ?? []).forEach((c, i) => { if (!str(c.id)) E(`clues[${i}]: id가 필요합니다`) })
+  if (!(s.locations ?? []).length) E('locations가 필요합니다')
+  if (!(s.suspects ?? []).length) E('suspects가 필요합니다')
+  if (s.blurMode && !['always', 'tap', 'off'].includes(s.blurMode)) E("blurMode는 always/tap/off 중 하나입니다")
+  const reach = new Set()
+  for (const l of s.locations ?? []) {
+    if (!str(l.id) || !str(l.name)) E('locations: id, name이 필요합니다')
+    for (const c of [...(l.unlock?.clues ?? []), ...(l.unlock?.anyClues ?? [])]) if (!clueIds.has(c)) E(`locations ${l.id}.unlock: 없는 단서 ${c}`)
+    for (const h of l.hotspots ?? []) {
+      const r = h.rect ?? {}
+      if (![r.x, r.y, r.w, r.h].every((n) => typeof n === 'number' && n >= 0 && n <= 1)) E(`hotspot ${h.id}: rect x,y,w,h는 0~1 비율이어야 합니다`)
+      if (h.clueId) { if (!clueIds.has(h.clueId)) E(`hotspot ${h.id}: 없는 단서 ${h.clueId}`); reach.add(h.clueId) }
+      else if (h.puzzleId) { if (!puzzleIds.has(h.puzzleId)) E(`hotspot ${h.id}: 없는 퍼즐 ${h.puzzleId}`) }
+      else E(`hotspot ${h.id}: clueId나 puzzleId가 필요합니다`)
+    }
+    if (l.sensitive && !l.imageBlur) W(`locations ${l.id}: 민감 장면인데 imageBlur(블러 사본) 파일 이름이 없습니다`)
+  }
+  for (const p of s.puzzles ?? []) {
+    if (!['code', 'choice'].includes(p.type)) E(`puzzle ${p.id}: type은 code/choice`)
+    if (!str(p.answer)) E(`puzzle ${p.id}: answer가 필요합니다`)
+    if (p.type === 'choice' && !(p.options ?? []).some((o) => o.id === p.answer)) E(`puzzle ${p.id}: answer가 options에 없습니다`)
+    for (const c of [...(p.needs ?? []), ...(p.rewards ?? [])]) if (!clueIds.has(c)) E(`puzzle ${p.id}: 없는 단서 ${c}`)
+    for (const c of p.rewards ?? []) reach.add(c)
+  }
+  for (const c of clueIds) if (!reach.has(c)) E(`단서 ${c}: 핫스팟이나 퍼즐로 얻을 방법이 없습니다`)
+  for (const sp of s.suspects ?? []) {
+    for (const k of ['id', 'name', 'role', 'persona', 'publicStatement']) if (!str(sp[k])) E(`suspect ${sp.id}: ${k}가 필요합니다`)
+    const secretIds = new Set((sp.secrets ?? []).map((x) => x.id))
+    for (const x of sp.secrets ?? []) {
+      if (!str(x.text)) E(`${sp.id}.${x.id}: text가 필요합니다`)
+      const u = x.unlock ?? {}
+      for (const c of [...(u.clues ?? []), ...(u.anyClues ?? [])]) if (!clueIds.has(c)) E(`${sp.id}.${x.id}: 없는 단서 ${c}`)
+      for (const r of u.requires ?? []) if (!secretIds.has(r)) E(`${sp.id}.${x.id}: 없는 비밀 ${r}`)
+      if (!u.clues && !u.anyClues && u.minTrust == null && !u.requires) W(`${sp.id}.${x.id}: 열리는 조건이 없어 첫 질문에 바로 열릴 수 있습니다`)
+    }
+    for (const l of sp.lies ?? []) for (const c of l.brokenBy ?? []) if (!clueIds.has(c)) E(`${sp.id}.${l.id}: 없는 단서 ${c}`)
+  }
 }
 
 function murder(s, E, W) {
@@ -216,7 +260,7 @@ for (const f of process.argv.slice(2)) {
   try { s = JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) { console.log(`✗ ${f}\n  JSON 파싱 실패: ${e.message}`); failed++; continue }
   common(s, E, W)
   if (s.contentType === 'trpg' || s.schemaVersion === 'trpg-1.0') trpg(s, E, W)
-  else if (s.contentType === 'tanmun' || s.schemaVersion === 'tanmun-1.0') tanmun(s, E, W)
+  else if (s.contentType === 'tanmun' || String(s.schemaVersion).startsWith('tanmun-')) tanmun(s, E, W)
   else if (s.contentType === 'mysteryroom' || String(s.schemaVersion).startsWith('room-')) await room(s, E)
   else if (s.contentType === 'missedscene' || String(s.schemaVersion).startsWith('missedscene')) missed(s, E, W)
   else murder(s, E, W)

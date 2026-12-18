@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import TanmunCaseEditor from '../components/TanmunCaseEditor.jsx'
 import { useNavigate, useParams } from 'react-router-dom'
 import Masthead from '../components/Masthead.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -420,6 +421,7 @@ function EndingEditCard({ ending, editMode, onChange }) {
 // 완전히 달라(clues.phase1 등이 없음) 별도 화면으로 분리한다.
 function TanmunEditorView({ draft, original, editMode, setEditMode, onChange, onSave, busy, saved, error }) {
   const isDirty = JSON.stringify(draft) !== JSON.stringify(original)
+  const isCase = draft.schemaVersion === 'tanmun-2.0' // 현장 조사·퍼즐·심문형
   const updateMeta = (patch) => onChange({ ...draft, meta: { ...draft.meta, ...patch } })
   const updateReflectionPrompt = (index, value) => {
     const reflectionPrompts = draft.reflectionPrompts.map((p, i) => (i === index ? value : p))
@@ -500,6 +502,10 @@ function TanmunEditorView({ draft, original, editMode, setEditMode, onChange, on
         />
       </div>
 
+{isCase ? (
+        <TanmunCaseEditor draft={draft} onChange={onChange} onMediaUrlChange={handleMediaUrlChange} />
+      ) : (
+      <>
       <h2 className="page-title" style={{ fontSize: 18 }}>초동 수사 파일 (시작부터 무료 열람)</h2>
       <div className="card col" style={{ marginBottom: 20 }}>
         <JsonField label="초동 수사 파일 (initialCaseFiles)" value={draft.initialCaseFiles ?? []} editMode={editMode} rows={8} onChange={(v) => onChange({ ...draft, initialCaseFiles: v })} />
@@ -509,6 +515,9 @@ function TanmunEditorView({ draft, original, editMode, setEditMode, onChange, on
         </div>
         <Field label="반려 시 안내 문구" value={draft.rejectionNote} editMode={editMode} multiline small onChange={(v) => onChange({ ...draft, rejectionNote: v })} />
       </div>
+
+      </>
+      )}
 
       <h2 className="page-title" style={{ fontSize: 18 }}>진상 전문 (AI 기록관 판정의 유일한 근거)</h2>
       <div className="card col" style={{ marginBottom: 20 }}>
@@ -520,6 +529,8 @@ function TanmunEditorView({ draft, original, editMode, setEditMode, onChange, on
         <JsonField value={draft.canonicalFacts} editMode={editMode} rows={10} onChange={(v) => onChange({ ...draft, canonicalFacts: v })} />
       </div>
 
+{!isCase && (
+      <>
       <h2 className="page-title" style={{ fontSize: 18 }}>Few-shot 판정 예시</h2>
       <div className="card col" style={{ marginBottom: 20 }}>
         <JsonField value={draft.fewShots} editMode={editMode} rows={12} onChange={(v) => onChange({ ...draft, fewShots: v })} />
@@ -532,6 +543,9 @@ function TanmunEditorView({ draft, original, editMode, setEditMode, onChange, on
           <MediaSlot key={c.image} scenarioId={draft.scenarioId} mediaUrls={draft.mediaUrls ?? {}} onUrlChange={handleMediaUrlChange} kind="image" label={`단서 이미지 · ${c.title}`} fileName={c.image} />
         ))}
       </div>
+
+      </>
+      )}
 
       <h2 className="page-title" style={{ fontSize: 18 }}>최종 추리 채점 슬롯</h2>
       <div className="card col" style={{ marginBottom: 20 }}>

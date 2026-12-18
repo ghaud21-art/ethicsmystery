@@ -144,6 +144,72 @@ exports.gradeTanmunDeduction = onCall(async (req) => {
   }
 })
 
+// ---- 탐문 수사 2.0: 용의자 심문 ----
+// 심문 진행 상태(신뢰도·공개된 비밀·내민 단서)는 학생 기기가 들고 있다가 매번 보낸다.
+// 서버는 그 상태와 시나리오 문서로 규칙을 적용해 새 상태를 돌려줄 뿐 저장하지 않는다.
+const tanmunCase = require('./tanmunCase')
+
+exports.interrogateTanmunSuspect = onCall(async (req) => {
+  const { scenarioId, suspectId, question, presentedClueId, state, history } = req.data ?? {}
+  if (!question || typeof question !== 'string' || question.length > 300) {
+    throw new HttpsError('invalid-argument', '질문(300자 이내)이 필요합니다')
+  }
+  const scenario = await loadTanmunScenario(scenarioId)
+  requireTanmunAccess(req, scenario)
+  if (scenario.schemaVersion !== 'tanmun-2.0') throw new HttpsError('invalid-argument', '심문이 있는 시나리오가 아닙니다')
+  const suspect = (scenario.suspects ?? []).find((s) => s.id === suspectId)
+  if (!suspect) throw new HttpsError('invalid-argument', '용의자를 찾을 수 없습니다')
+  const presentedClue = presentedClueId ? tanmunCase.findClue(scenario, presentedClueId) : null
+  if (presentedClueId && !presentedClue) throw new HttpsError('invalid-argument', '없는 단서입니다')
+  const safeState = {
+    trust: Number.isFinite(state?.trust) ? state.trust : suspect.trustStart ?? 50,
+    presented: Array.isArray(state?.presented) ? state.presented.slice(0, 100) : [],
+    revealed: Array.isArray(state?.revealed) ? state.revealed.slice(0, 50) : [],
+    brokenLies: Array.isArray(state?.brokenLies) ? state.brokenLies.slice(0, 50) : [],
+  }
+  const safeHistory = (Array.isArray(history) ? history : [])
+    .slice(-6)
+    .map((h) => ({ q: String(h?.q ?? '').slice(0, 300), a: String(h?.a ?? '').slice(0, 600) }))
+
+  const { geminiApiKey, geminiModelPrimary, geminiModelFallback } = await getAdminConfig()
+  if (!geminiApiKey) throw new HttpsError('failed-precondition', '관리자가 아직 Gemini API 키를 설정하지 않았습니다')
+  const ai = { apiKey: geminiApiKey, primaryModel: geminiModelPrimary, fallbackModel: geminiModelFallback }
+
+  let classification
+  try {
+    const parsed = await callGeminiJsonWithFallback(tanmunCase.buildClassifyPrompt({ suspect, question, presentedClue }), ai)
+    classification = tanmunCase.normalizeClassification(parsed, suspect, presentedClueId)
+  } catch (e) {
+    console.error('interrogate classify failed', e)
+    classification = tanmunCase.normalizeClassification(null, suspect, presentedClueId)
+  }
+
+  const outcome = tanmunCase.applyRules({ scenario, suspect, state: safeState, classification, presentedClueId })
+
+  let reply
+  try {
+    const parsed = await callGeminiJsonWithFallback(
+      tanmunCase.buildActPrompt({ scenario, suspect, state: safeState, question, presentedClue, outcome, history: safeHistory }),
+      ai,
+    )
+    reply = tanmunCase.normalizeReply(parsed, suspect)
+  } catch (e) {
+    console.error('interrogate act failed', e)
+    throw new HttpsError('internal', '용의자가 대답하지 못했습니다 — 잠시 후 다시 질문해 주세요')
+  }
+
+  return {
+    reply,
+    intent: classification.intent,
+    trust: outcome.trust,
+    trustDelta: outcome.trustDelta,
+    refused: outcome.refused,
+    brokenLieId: outcome.brokenLieId,
+    revealedSecretId: outcome.revealedSecret?.id ?? null,
+    revealedSecretText: outcome.revealedSecret?.text ?? null,
+  }
+})
+
 // 관리자 전용 — 업로드된 시나리오 설계 문서(PDF)를 Gemini로 해석해 앱 스키마에
 // 맞는 시나리오 JSON을 생성한다. 결과는 저장하지 않고 그대로 반환 — 실제 저장은
 // 관리자 페이지에서 검토 후 클라이언트가 Firestore 보안 규칙을 통해 직접 수행한다.

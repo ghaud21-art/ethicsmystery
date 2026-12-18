@@ -46,3 +46,10 @@ export async function generateTrpgEpilogue(payload) {
   const result = await generateTrpgEpilogueCallable(payload)
   return result.data // { paragraph }
 }
+
+// 탐문 수사 2.0 용의자 심문 — 판정·규칙·연기 세 단계라 시간이 조금 걸린다.
+const interrogateTanmunSuspectCallable = httpsCallable(functions, 'interrogateTanmunSuspect', { timeout: 60000 })
+export async function interrogateTanmunSuspect(payload) {
+  const result = await interrogateTanmunSuspectCallable(payload)
+  return result.data // { reply, intent, trust, trustDelta, refused, brokenLieId, revealedSecretId, revealedSecretText }
+}

@@ -90,3 +90,29 @@ AI 판정 프롬프트는 `truth`, `canonicalFacts`, `fewShots`만 받는다(`fu
 ## 지원하지 않는 것
 - 게스트용 사전 제작 질문 카드: 탐문 페이지에 자리가 없다. 기획안에 있으면 "엔진에 자리가 없어 넣지 않았다"고 알린다.
 - AI 판정 결과의 `reason_short`: 엔진이 verdict만 쓴다.
+
+---
+
+# 탐문 수사 2.0 (tanmun-2.0) — 현장 조사 · 퍼즐 · AI 심문
+
+예/아니오 문답 대신 **장소 그림의 핫스팟을 눌러 단서를 모으고, 잠금 퍼즐을 풀고, 용의자를 심문**한다. 최종 보고 채점(`slots`)·에필로그·엔딩·성찰은 1.0과 같다.
+예시: `public/scenarios/tanmun2_signature_01.json` (생성기 `examples/tanmun_signature.py`)
+엔진: `src/pages/TanmunCasePage.jsx`, `src/utils/tanmunCaseRun.js`, `functions/tanmunCase.js`(심문: 판정 → 규칙 → 연기), 관리자 `src/components/TanmunCaseEditor.jsx`
+
+## 1.0과 다른 필드
+| 필드 | 뜻 |
+|---|---|
+| `contentWarning`, `blurMode`(always/tap/off, 기본 always), `helpNotice` | 민감 장면 경고·블러·결과 화면 도움 안내 |
+| `briefing.chat[{from:'hq'|'me', text}]`, `briefing.files[{title,content}]` | 시작 화면 사건 배정 채팅·파일 |
+| `locations[{id,name,image,imageBlur?,sensitive?,description,unlock?{clues,anyClues,hint},hotspots[{id,label,rect{x,y,w,h},clueId|puzzleId,sensitive?}]}]` | rect는 그림 대비 0~1 비율. 관리자 화면에서 끌어서 고칠 수 있다 |
+| `clues[{id,title,content,image?,sensitive?,hint?}]` | hint는 수사 일지에서 무료로 열람. 민감 이미지의 블러 사본은 `<이름>_blur.png` |
+| `puzzles[{id,type:'code'|'choice',title,prompt,answer,options?,needs[],hint,rewards[],successText}]` | 힌트는 `hintCost`문 |
+| `suspects[{id,name,age,role,portrait,trustStart,questionLimit?,persona,publicStatement,knows[],lies[{id,claim,brokenBy[]}],secrets[{id,text,unlock{clues?,anyClues?,minTrust?,requires?},volunteer?}],refuseLine}]` | unlock 조건은 모두 "그리고". clues는 그 사람에게 내민 단서 기준 |
+| `questionLimitPerSuspect`(8), `questionCap`(24), `trustRules`, `hintCost`(2), `wrongAttemptPenalty`(4), `grades` | 점수 = 질문 수 + 힌트 + 오답, 낮을수록 좋음 |
+
+`fewShots`, `clueInterval`, `initialCaseFiles`는 쓰지 않는다. `truth`·`canonicalFacts`는 최종 보고 채점에만 쓰이고 심문 AI에는 넘어가지 않는다.
+
+## 심문 설계 요령
+- 인물마다 비밀 2~4개: 단서로 여는 것 1개, 신뢰도로 여는 감정·동기 1개, 앞 비밀을 요구하는 깊은 것 1개.
+- 거짓말은 깨는 단서를 반드시 찾을 수 있게(validate가 검사).
+- `knows`에는 처음부터 말해도 되는 사실만. 여기 없는 내용은 AI가 "모른다"로 답한다.

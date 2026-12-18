@@ -37,6 +37,7 @@ description: 윤리미스터리(ethicsmystery) 사이트에 올릴 콘텐츠 기
 | 기획안의 특징 | 유형 | 참고 문서 | 예시 |
 |---|---|---|---|
 | 1인 예/아니오 문답, AI 기록관 판정, 확정 사실·슬롯·문 수 | 탐문 수사 `tanmun` | [references/tanmun.md](references/tanmun.md) | `public/scenarios/tanmun_rescue_01.json` |
+| 1인 현장 조사(장소 그림·핫스팟), 잠금 퍼즐, 용의자 심문(신뢰도·단서 제시) | 탐문 수사 2.0 `tanmun` / `tanmun-2.0` | [references/tanmun.md](references/tanmun.md) 아래쪽 | `public/scenarios/tanmun2_signature_01.json` |
 | 3~5인 역할극, 범인 지목, 1·2단계 단서, AP, 낭독 대본 | 머더미스터리 `murder` | [references/murder.md](references/murder.md) | `public/scenarios/mask_ep3_plato_aristotle.json` |
 | 1인 영상 게임. 장면 5개가 차례로(직업인의 하루 등) | 놓친 장면 1.0 | [references/missedscene.md](references/missedscene.md) | `missed_scene_01(놓친 장면 01. 일터 편).json` (저장소 루트) |
 | 1인 영상 조사. 장소 7곳 중 5곳, 진술 뒤집기, 단서 잇기, 보고서 | 놓친 장면 2.0 조사 모드 | [references/missedscene.md](references/missedscene.md) | `public/scenarios/missed_scene_02_village.json` |
